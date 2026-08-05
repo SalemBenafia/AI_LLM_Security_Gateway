@@ -184,6 +184,31 @@ with `echo $OPEN_BUTTON_TOKEN`, or take it from the Vast dashboard's Open button
 |---|---|
 | Chat + Security console | `http://77.29.4.22:40404` |
 | Backend Swagger (optional) | `http://77.29.4.22:40412/docs` |
+| MinIO console | `http://77.29.4.22:40419` |
+
+All three sit behind the same auth edge and share one cookie, so the `?token=`
+on the first visit covers every one of them.
+
+### Running out of external ports
+
+Ports are fixed when the instance is created and cannot be added later:
+
+```bash
+vast-capabilities | jq '.instance.open_ports[] | select(.in_use==false)'
+```
+
+This instance had exactly two free, taken by the console and the API. MinIO uses
+the slot that belonged to **Tensorboard**, which this project does not use — it
+tracks experiments in MLflow. Removing an app from `/etc/portal.yaml` also makes
+its supervisor service self-skip on the next start, so nothing is left running
+behind a port it can no longer be reached on. To hand the port back:
+
+```bash
+supervisorctl start tensorboard   # after restoring its portal.yaml entry
+```
+
+MLflow (`:5000`) has no external port left. Reach it over SSH (below), which is
+the right answer for anything an operator uses occasionally rather than daily.
 
 **Why same-origin, and not a separate API port.** Pointing the browser at the
 backend on its own port makes every call cross-origin, so the browser sends a
@@ -200,7 +225,12 @@ genuinely on another host that has no auth edge in front of it.
 ### Option B — SSH tunnel (nothing exposed publicly)
 
 ```bash
-ssh -p $VAST_TCP_PORT_22 -L 3000:127.0.0.1:3000 -L 8000:127.0.0.1:8000 root@77.29.4.22
+ssh -p $VAST_TCP_PORT_22 \
+    -L 3000:127.0.0.1:3000 \
+    -L 9001:127.0.0.1:9001 \
+    -L 5000:127.0.0.1:5000 \
+    -L 7474:127.0.0.1:7474 \
+    root@77.29.4.22
 ```
 
 Then open `http://localhost:3000`. This needs `NEXT_PUBLIC_API_URL=http://localhost:8000`
