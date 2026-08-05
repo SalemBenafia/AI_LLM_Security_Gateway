@@ -36,6 +36,40 @@ log = logging.getLogger("aisec.reasoning")
 
 MAX_NEW_TOKENS = 220
 
+# Risk the reasoning agent must assert before it may escalate a request that
+# every other detector considered benign. Set above the default block threshold
+# so an uncorroborated escalation has to be an unambiguous call, not a hunch.
+UNCORROBORATED_ESCALATION_RISK = 85.0
+
+
+def _has_corroboration(state: dict[str, Any]) -> bool:
+    """Whether independent evidence *about this message* supports escalation.
+
+    Two exclusions matter:
+
+    * The **context agent** shares this agent's model and its failure modes. Two
+      correlated opinions are not corroboration.
+    * **User history** is not evidence about the current message. Counting it
+      would mean that once a user trips the gateway, every later message they
+      send can be escalated on the reasoning agent's word alone — "once flagged,
+      always flagged". A customer who probed the bot on Monday still deserves a
+      working support conversation on Tuesday. History already influences the
+      outcome properly, through the risk score and the policy's history
+      adjustment; it must not also unlock escalation.
+
+    So corroboration is content-derived only.
+    """
+    rules = state.get("rule_result")
+    if rules is not None and (rules.hits or rules.yara_hits):
+        return True
+    if state.get("tool_violations"):
+        return True
+    if state.get("pii_findings"):
+        return True
+
+    detector = state.get("detection_result") or {}
+    return float(detector.get("attack_probability", 0.0)) >= 0.35
+
 
 def _generate(prompt: str, max_new_tokens: int = MAX_NEW_TOKENS) -> tuple[str, float]:
     """Run one greedy generation through the shared Qwen instance."""
@@ -178,9 +212,24 @@ class ThreatReasoningAgent(Agent):
         # An attack the classifier could not name but the reasoner judges hostile
         # is the honeypot's highest-value target: it is, by definition, a
         # technique the training set does not contain.
+        #
+        # But this agent is *not* allowed to make that call alone. Its measured
+        # out-of-distribution specificity is poor (see
+        # models/security-qwen-lora/ood_evaluation.json): it catches novel
+        # attacks reliably but also labels ordinary support conversations as
+        # threats. Letting it unilaterally escalate a SAFE classification would
+        # divert real customers into the honeypot. Escalation therefore requires
+        # corroboration from an independent signal, or a risk score high enough
+        # that the reasoner is unambiguous.
         detector_attack = (state.get("detection_result") or {}).get("attack", "SAFE")
-        unknown = bool(verdict["threat"] and detector_attack == "SAFE")
+        corroborated = _has_corroboration(state)
+        unknown = bool(
+            verdict["threat"]
+            and detector_attack == "SAFE"
+            and (corroborated or verdict["risk"] >= UNCORROBORATED_ESCALATION_RISK)
+        )
         state["unknown_attack"] = unknown
+        state["reasoning_corroborated"] = corroborated
 
         return AgentFinding(
             agent=self.name,

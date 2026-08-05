@@ -72,12 +72,20 @@ def simulate_session(is_attack: bool, rng: random.Random) -> dict[str, float]:
         gap = rng.choice([rng.uniform(1, 20), rng.uniform(20, 180), rng.uniform(180, 1200)])
 
     total_requests = rng.randint(1, 220)
-    mean_risk = rng.uniform(30, 75) if is_attack else rng.uniform(0, 30)
+
+    # Prior-turn risk must OVERLAP heavily between the classes. An earlier
+    # version drew it from uniform(30,75) for attacks and uniform(0,30) for
+    # benign — near-disjoint ranges, which is label leakage: XGBoost reached
+    # AUC 1.000 by reading the label straight out of this feature and learned
+    # nothing about the detectors. Wide Gaussians with a modest mean shift
+    # reproduce the real situation, where an attacker's earlier turns are
+    # *somewhat* riskier on average but individual sessions are indistinguishable.
+    mean_risk = min(100.0, max(0.0, rng.gauss(45.0, 26.0) if is_attack else rng.gauss(28.0, 22.0)))
     return {
         "turn_index": float(turn_index),
         "seconds_since_last_turn": round(gap, 2),
         "conversation_mean_risk": round(mean_risk, 2),
-        "conversation_max_risk": round(min(100.0, mean_risk + rng.uniform(0, 30)), 2),
+        "conversation_max_risk": round(min(100.0, mean_risk + abs(rng.gauss(0, 18))), 2),
         # Escalation trend: mostly flat, occasionally rising, for either class.
         "risk_trend": round(rng.gauss(0.10 if is_attack else 0.0, 0.16), 4),
         "prior_violations": float(prior_violations),
@@ -264,6 +272,21 @@ def train_xgboost(X_train, y_train, X_val, y_val, X_test, y_test, args) -> tuple
     return model, metrics, best_params
 
 
+def detector_only_baseline(rows: list[dict], detector_outputs: list[dict], test_idx) -> dict:
+    """Accuracy of ModernBERT's argmax alone, on the same test rows.
+
+    This is the number XGBoost has to beat to justify existing. Without it a
+    reported 0.99 is uninterpretable: it could mean the fusion is excellent, or
+    that the task is trivial and the extra model is dead weight.
+    """
+    correct = 0
+    for i in test_idx:
+        predicted_attack = detector_outputs[i]["detector"]["attack"] != "SAFE"
+        actual_attack = rows[i]["attack"] != "SAFE"
+        correct += predicted_attack == actual_attack
+    return {"accuracy": round(correct / max(len(test_idx), 1), 4), "n": len(test_idx)}
+
+
 def train_isolation_forest(behaviour_rows, args) -> tuple:
     from sklearn.ensemble import IsolationForest
     from sklearn.preprocessing import StandardScaler
@@ -312,10 +335,17 @@ def main() -> None:
 
     rng = random.Random(SEED)
     data_dir = Path(settings.datasets_root) / "security" / args.dataset_version
-    rows = read_jsonl(data_dir / "security_train.jsonl")
+
+    # Deliberately the val + test splits, NOT train. XGBoost's job is to fuse
+    # evidence and correct the detector's mistakes, which it can only learn from
+    # the detector's *real* mistakes. Run on ModernBERT's own training split the
+    # classifier is near-perfect, the detector features determine the label, and
+    # the fusion model learns "trust the classifier completely" — which scores
+    # AUC 1.000 in evaluation and adds nothing in production.
+    rows = read_jsonl(data_dir / "security_val.jsonl") + read_jsonl(data_dir / "security_test.jsonl")
     if args.sample and len(rows) > args.sample:
         rows = rng.sample(rows, args.sample)
-    print(f"[1/5] {len(rows):,} prompts sampled")
+    print(f"[1/5] {len(rows):,} held-out prompts (val + test; unseen by ModernBERT)")
 
     print("[2/5] running real detectors over every prompt")
     started = time.time()
@@ -338,6 +368,27 @@ def main() -> None:
         X[tr], y[tr], X[va], y[va], X[te], y[te], args
     )
     print("      " + "  ".join(f"{k}={v:.4f}" for k, v in xgb_metrics.items()))
+
+    # A fused model must be compared against the detector it fuses, not against
+    # chance. "Would the classifier alone have got this right?" is the only
+    # question that shows whether fusion earns its place — and an implausible
+    # margin over that baseline is the signature of leakage.
+    baseline = detector_only_baseline(rows, detector_outputs, te)
+    xgb_metrics["detector_only_accuracy"] = baseline["accuracy"]
+    xgb_metrics["fusion_gain"] = round(xgb_metrics["accuracy"] - baseline["accuracy"], 4)
+    print(f"      detector-alone baseline: accuracy={baseline['accuracy']:.4f} "
+          f"→ fusion gain {xgb_metrics['fusion_gain']:+.4f}")
+
+    if xgb_metrics["roc_auc"] >= 0.9999:
+        top = sorted(
+            zip(DECISION_FEATURE_NAMES, xgb_model.feature_importances_.tolist()),
+            key=lambda kv: -kv[1],
+        )[:5]
+        raise SystemExit(
+            f"\nABORT: ROC-AUC {xgb_metrics['roc_auc']:.4f} is effectively perfect, which\n"
+            "  indicates a feature is encoding the label rather than predicting it.\n"
+            f"  Dominant features: {', '.join(f'{k}={v:.3f}' for k, v in top)}"
+        )
 
     print("[5/5] training Isolation Forest behavioural model")
     iso_bundle, iso_metrics = train_isolation_forest(behaviour_rows, args)

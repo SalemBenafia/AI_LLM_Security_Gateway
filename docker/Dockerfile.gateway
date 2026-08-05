@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+FROM nvidia/cuda:12.6.3-runtime-ubuntu24.04
+
+ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3.12 python3.12-venv python3-pip curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python3.12 -m venv /venv
+ENV PATH=/venv/bin:$PATH
+
+WORKDIR /app
+COPY ai-security-service/requirements.txt .
+RUN pip install --upgrade pip && pip install -r requirements.txt \
+    && python -m spacy download en_core_web_sm
+
+COPY ai-security-service/ /app/
+COPY infrastructure/opa /app/infrastructure/opa
+
+ENV PYTHONPATH=/app
+EXPOSE 8100
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
+  CMD curl -f http://localhost:8100/health || exit 1
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8100"]

@@ -1,0 +1,188 @@
+# ==============================================================================
+# Portable deployment path for the AI LLM Security Gateway.
+#
+# The reference environment for this project is an unprivileged Vast.ai
+# container with no Docker daemon, so the stack is also provisioned natively by
+# `infrastructure/bootstrap_infra.sh`. Both paths produce the same topology and
+# read the same .env; this file is what you use on a host that has Docker.
+#
+#   docker compose -f docker/docker-compose.yml up -d
+# ==============================================================================
+name: aisec
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aisec}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aisec_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-aisec}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aisec}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: >
+      redis-server --appendonly yes --maxmemory 2gb
+      --maxmemory-policy allkeys-lru
+    volumes: [redis_data:/data]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-aisec_neo4j_dev}
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512M
+    volumes: [neo4j_data:/data]
+    ports: ["127.0.0.1:7474:7474", "127.0.0.1:7687:7687"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-aisecadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-aisec_minio_dev_password}
+    volumes: [minio_data:/data]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Creates the buckets once MinIO is healthy, then exits. Without this the
+  # first training run fails on a missing bucket rather than on anything real.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio: {condition: service_healthy}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set aisec http://minio:9000 ${MINIO_ROOT_USER:-aisecadmin} ${MINIO_ROOT_PASSWORD:-aisec_minio_dev_password};
+      for b in models datasets checkpoints logs reports preprocessing exports backups mlflow; do
+        mc mb --ignore-existing aisec/$$b;
+      done;
+      echo 'buckets ready';
+      "
+    restart: "no"
+
+  opa:
+    image: openpolicyagent/opa:latest-static
+    command: ["run", "--server", "--addr", "0.0.0.0:8181", "--log-level", "error", "/policies"]
+    volumes: ["../infrastructure/opa:/policies:ro"]
+    ports: ["127.0.0.1:8181:8181"]
+    healthcheck:
+      test: ["CMD", "/opa", "version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    depends_on:
+      postgres: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-aisecadmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-aisec_minio_dev_password}
+    command: >
+      sh -c "pip install --no-cache-dir psycopg2-binary boto3 >/dev/null &&
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://${POSTGRES_USER:-aisec}:${POSTGRES_PASSWORD:-aisec_dev_password}@postgres:5432/${MLFLOW_DB:-mlflow}
+      --default-artifact-root s3://mlflow --serve-artifacts"
+    ports: ["127.0.0.1:5000:5000"]
+    restart: unless-stopped
+
+  vllm:
+    image: vllm/vllm-openai:latest
+    command: >
+      --model ${VLLM_MODEL:-TinyLlama/TinyLlama-1.1B-Chat-v1.0}
+      --served-model-name ${VLLM_SERVED_MODEL_NAME:-tinyllama-chat}
+      --gpu-memory-utilization ${VLLM_GPU_MEMORY_UTILIZATION:-0.22}
+      --max-model-len ${VLLM_MAX_MODEL_LEN:-2048}
+    volumes: ["${HF_HOME:-~/.cache/huggingface}:/root/.cache/huggingface"]
+    ports: ["127.0.0.1:8001:8000"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.gateway
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    env_file: [../.env]
+    environment:
+      POSTGRES_HOST: postgres
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-aisec}:${POSTGRES_PASSWORD:-aisec_dev_password}@postgres:5432/${POSTGRES_DB:-aisec}
+      REDIS_URL: redis://redis:6379/0
+      NEO4J_URI: bolt://neo4j:7687
+      MINIO_ENDPOINT: minio:9000
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      OPA_URL: http://opa:8181
+      OPENAI_BASE_URL: http://vllm:8000/v1
+    volumes: ["../models:/app/models", "../datasets:/app/datasets"]
+    ports: ["127.0.0.1:8100:8100"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    depends_on:
+      postgres: {condition: service_healthy}
+    env_file: [../.env]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-aisec}:${POSTGRES_PASSWORD:-aisec_dev_password}@postgres:5432/${POSTGRES_DB:-aisec}
+      GATEWAY_URL: http://gateway:8100
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: ../docker/Dockerfile.frontend
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [backend]
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  neo4j_data:
+  minio_data:

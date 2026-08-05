@@ -75,15 +75,26 @@ class RiskDecisionAgent(Agent):
         # unknown-attack case the whole reasoning layer exists to catch.
         attack = detector.get("attack", "SAFE")
         severity = detector.get("severity", "NONE")
-        if reasoning.get("threat") and attack == Attack.SAFE.value:
+        if reasoning.get("threat") and attack == Attack.SAFE.value and state.get("unknown_attack"):
             attack = reasoning.get("attack", attack)
             severity = reasoning.get("severity", severity)
+
+        # A SAFE classification cannot carry an attack severity. The heads are
+        # independent, so the severity head can emit CRITICAL for a benign
+        # prompt; left alone that reaches the hard-block rule and refuses a
+        # customer whose risk score is 1.6.
+        if attack == Attack.SAFE.value:
+            severity = "NONE"
 
         opa_payload = {
             "risk_score": round(risk, 2),
             "attack": attack,
             "severity": severity,
-            "confidence": float(detector.get("attack_prob", 0.0)),
+            # P(attack), NOT the confidence in the predicted class. For a
+            # confidently-benign prompt attack_prob is ~0.95 — feeding that to a
+            # rule that reads "critical severity at high confidence" inverts its
+            # meaning and hard-blocks exactly the requests it should pass.
+            "confidence": float(detector.get("attack_probability", 0.0)),
             "unknown_attack": bool(state.get("unknown_attack", False)),
             "pii_findings": [
                 f.model_dump() if hasattr(f, "model_dump") else f

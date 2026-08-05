@@ -67,7 +67,10 @@ class ChatCompletionResponse(BaseModel):
     created: int
     model: str
     choices: list[ChatChoice]
-    usage: dict[str, int] = Field(default_factory=dict)
+    # Not dict[str, int]: the OpenAI usage object carries nested and nullable
+    # members (prompt_tokens_details, completion_tokens_details), and rejecting
+    # them turns a perfectly good upstream response into a 502.
+    usage: dict[str, Any] = Field(default_factory=dict)
     # gateway extension: the security verdict that produced this response
     security: "SecurityVerdict | None" = None
 

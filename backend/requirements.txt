@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+pydantic>=2
+pydantic-settings
+sqlalchemy>=2
+alembic
+psycopg2-binary
+redis
+celery
+httpx
+websockets
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt<5
+python-multipart
+orjson
+email-validator

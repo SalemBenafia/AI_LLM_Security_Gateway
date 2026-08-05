@@ -85,8 +85,8 @@ export default function LoginPage() {
             <p className="mb-2 text-xs font-medium text-muted-foreground">Demo accounts</p>
             <div className="grid gap-1.5">
               {[
-                { email: "admin@aisec.local", password: "Admin#12345", label: "Administrator" },
-                { email: "user@aisec.local", password: "User#12345", label: "Customer" },
+                { email: "admin@aisec.dev", password: "Admin#12345", label: "Administrator" },
+                { email: "user@aisec.dev", password: "User#12345", label: "Customer" },
               ].map((account) => (
                 <button
                   key={account.email}

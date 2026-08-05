@@ -290,8 +290,11 @@ class SecurityOrchestrator:
                 severity = rules.severity.value
                 confidence = max(confidence, rules.confidence)
 
-        # The reasoning agent has the final say on an unnamed threat.
-        if reasoning.get("threat") and attack == "SAFE":
+        # The reasoning agent may name an unclassified threat, but only when its
+        # escalation was corroborated — `unknown_attack` already encodes that
+        # gate (see agents/reasoning.py). Without it a model with poor
+        # out-of-distribution specificity could relabel ordinary support traffic.
+        if reasoning.get("threat") and attack == "SAFE" and state.get("unknown_attack"):
             attack = reasoning.get("attack", attack)
             intent = reasoning.get("intent", intent)
             severity = reasoning.get("severity", severity)

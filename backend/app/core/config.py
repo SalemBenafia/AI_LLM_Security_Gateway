@@ -33,9 +33,9 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cors_origins: str = "http://localhost:3000"
 
-    admin_email: str = "admin@aisec.local"
+    admin_email: str = "admin@aisec.dev"
     admin_password: str = "Admin#12345"
-    demo_user_email: str = "user@aisec.local"
+    demo_user_email: str = "user@aisec.dev"
     demo_user_password: str = "User#12345"
 
     @property
