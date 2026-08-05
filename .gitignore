@@ -61,3 +61,6 @@ yarn-error.log*
 .vscode/
 .idea/
 *.swp
+
+# ---- local artifact exports pulled from MinIO ----
+exports/

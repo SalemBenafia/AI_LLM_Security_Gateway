@@ -162,6 +162,75 @@ logs/train_*.log     training runs
 
 ---
 
+## Opening it in a browser (remote instance)
+
+Every service binds to `127.0.0.1`. Two ways to reach the UI from your own machine.
+
+### Option A — public URL through the instance's authed edge (no SSH needed)
+
+The frontend and backend are registered in `/etc/portal.yaml`, so Caddy fronts
+them on the instance's open ports and enforces token auth:
+
+| Service | External port | URL |
+|---|---|---|
+| Security console + chat | 10100 | `http://77.29.4.22:40404` |
+| Backend API + Swagger | 10200 | `http://77.29.4.22:40412/docs` |
+
+Visit **once** with the instance token appended — Caddy then sets an auth cookie
+for the host and every later request (including the API port, since cookies
+ignore port numbers) is authorised automatically:
+
+```
+http://77.29.4.22:40404/login?token=$OPEN_BUTTON_TOKEN
+```
+
+Read the token with `echo $OPEN_BUTTON_TOKEN` on the instance, or take it from
+the Vast dashboard's Open button.
+
+Why two ports work together: they share a host, so the browser treats them as
+the same site — the session cookie flows and `SameSite=Lax` is satisfied. The
+backend's `CORS_ORIGINS` must list the frontend's public origin, and
+`NEXT_PUBLIC_API_URL` must point at the backend's public origin. Both are set in
+`.env`; changing the instance or its ports means rebuilding the frontend
+(`npm run build`) because `NEXT_PUBLIC_*` is inlined at build time.
+
+### Option B — SSH tunnel (nothing exposed publicly)
+
+```bash
+ssh -p $VAST_TCP_PORT_22 -L 3000:127.0.0.1:3000 -L 8000:127.0.0.1:8000 root@77.29.4.22
+```
+
+Then open `http://localhost:3000`. This needs `NEXT_PUBLIC_API_URL=http://localhost:8000`
+and a frontend rebuild. Nothing is exposed to the internet and no token is needed.
+
+---
+
+## Services are supervisor-managed
+
+All four run under the instance's supervisord, so they restart on crash and
+survive a disconnected shell — a plain `nohup ... &` dies with the session that
+started it.
+
+```bash
+supervisorctl status | grep aisec        # aisec-vllm | -gateway | -backend | -frontend
+supervisorctl restart aisec-gateway
+supervisorctl tail -f aisec-gateway
+```
+
+Units live in `infrastructure/supervisor/` and are installed to
+`/opt/supervisor-scripts/` and `/etc/supervisor/conf.d/`. `priority` encodes the
+dependency chain: vLLM (100) → gateway (200) → backend (300) → frontend (400).
+
+Reinstall after editing:
+
+```bash
+cp infrastructure/supervisor/*.sh   /opt/supervisor-scripts/
+cp infrastructure/supervisor/*.conf /etc/supervisor/conf.d/
+supervisorctl reread && supervisorctl update
+```
+
+---
+
 ## Persistence warning
 
 On a Vast.ai instance with `workspace_is_volume: false`, **nothing survives a
