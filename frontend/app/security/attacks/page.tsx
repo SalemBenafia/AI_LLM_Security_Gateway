@@ -10,6 +10,7 @@ import {
   DecisionBadge,
   EmptyState,
   ErrorState,
+  IdentityCell,
   RiskScore,
   Select,
   SeverityBadge,
@@ -37,6 +38,9 @@ export default function AttackExplorerPage() {
     staleTime: 600_000,
   });
   const events = useQuery({
+    // Without this the page shows whatever existed when it mounted: an operator
+    // watching for an attack in progress would see nothing arrive.
+    refetchInterval: 15_000,
     queryKey: ["attack-events", filters],
     queryFn: () =>
       admin.events({
@@ -137,6 +141,7 @@ export default function AttackExplorerPage() {
               <thead>
                 <tr>
                   <th>Time</th>
+                  <th>User</th>
                   <th>Prompt</th>
                   <th>Attack</th>
                   <th>Severity</th>
@@ -154,7 +159,10 @@ export default function AttackExplorerPage() {
                     <td className="whitespace-nowrap text-xs text-muted-foreground">
                       {fmtDateTime(e.created_at)}
                     </td>
-                    <td className="max-w-[320px] truncate text-xs">{e.prompt_preview}</td>
+                    <td className="max-w-[180px]">
+                      <IdentityCell identity={(e as any).identity} fallback={e.user} />
+                    </td>
+                    <td className="max-w-[280px] truncate text-xs">{e.prompt_preview}</td>
                     <td>
                       <AttackBadge attack={e.attack} />
                     </td>
@@ -220,6 +228,10 @@ function EventDetail({ id, onClose }: { id: string; onClose: () => void }) {
               <SeverityBadge severity={data.severity} />
               <RiskScore score={data.risk_score} />
             </div>
+
+            <Field label="Sent by">
+              <IdentityCell identity={data.identity} fallback={data.user} />
+            </Field>
 
             <Field label="Prompt">
               <p className="whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2 text-xs">

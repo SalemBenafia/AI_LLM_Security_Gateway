@@ -65,7 +65,13 @@ export default function ConversationAnalysisPage() {
               {list.data.items.map((c: any) => (
                 <tr key={c.id} onClick={() => setSelected(c.id)} className="cursor-pointer">
                   <td className="max-w-[280px] truncate">{c.title}</td>
-                  <td className="mono text-xs">{c.user_email}</td>
+                  <td>
+                    <span className="block text-xs font-medium">{c.user_email}</span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      {c.user_name || "—"}
+                      {c.user_role ? ` · ${c.user_role}` : ""}
+                    </span>
+                  </td>
                   <td className="mono text-xs">{c.message_count}</td>
                   <td>
                     <RiskScore score={c.max_risk_score ?? 0} />
@@ -117,10 +123,20 @@ function ConversationDetail({ id, onBack }: { id: string; onBack: () => void }) 
         </Button>
         <div className="min-w-0">
           <h1 className="truncate text-lg font-semibold tracking-tight">{data.title}</h1>
-          <p className="text-xs text-muted-foreground">
-            {data.user_email} · peak risk {Number(data.max_risk_score ?? 0).toFixed(0)} ·{" "}
-            {data.blocked_count ?? 0} denied
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">{data.user_email}</span>
+            {data.identity?.full_name ? <span>{data.identity.full_name}</span> : null}
+            {data.identity?.role ? (
+              <span className="badge bg-muted text-muted-foreground ring-border">
+                {data.identity.role}
+              </span>
+            ) : null}
+            {data.identity && data.identity.known === false ? (
+              <span className="badge decision-MODIFY">account removed</span>
+            ) : null}
+            <span>· peak risk {Number(data.max_risk_score ?? 0).toFixed(0)}</span>
+            <span>· {data.blocked_count ?? 0} denied</span>
+          </div>
         </div>
       </header>
 

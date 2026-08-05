@@ -227,3 +227,47 @@ export function StatTile({
     </div>
   );
 }
+
+/**
+ * Who made a request.
+ *
+ * Traffic that reaches the gateway without a caller reference — the /v1/analyze
+ * API, red-team campaigns, integration tests — has no account behind it. Saying
+ * "unattributed" states that plainly; the old "anon" read like a user named
+ * anon, and a bare UUID told an operator nothing at all.
+ */
+export function IdentityCell({
+  identity,
+  fallback,
+}: {
+  identity?: {
+    email?: string | null;
+    full_name?: string | null;
+    role?: string | null;
+    known?: boolean;
+  } | null;
+  fallback?: string | null;
+}) {
+  if (identity?.known && identity.email) {
+    return (
+      <span className="block min-w-0">
+        <span className="block truncate text-xs font-medium">{identity.email}</span>
+        {identity.full_name ? (
+          <span className="block truncate text-[11px] text-muted-foreground">
+            {identity.full_name}
+            {identity.role ? ` · ${identity.role}` : ""}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+  const ref = identity?.full_name ?? fallback;
+  return (
+    <span className="block min-w-0">
+      <span className="block text-xs text-muted-foreground">unattributed</span>
+      <span className="mono block truncate text-[11px] text-muted-foreground/70">
+        {ref && ref !== "anonymous" ? ref : "no caller reference"}
+      </span>
+    </span>
+  );
+}

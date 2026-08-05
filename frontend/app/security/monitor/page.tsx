@@ -6,6 +6,7 @@ import {
   Card,
   DecisionBadge,
   EmptyState,
+  IdentityCell,
   RiskScore,
   Spinner,
 } from "@/components/ui/primitives";
@@ -30,6 +31,11 @@ export default function LiveMonitorPage() {
     queryKey: ["monitor-seed"],
     queryFn: () => admin.events({ limit: 60 }),
     staleTime: 0,
+    // Polling backs up the WebSocket rather than replacing it. If the socket
+    // drops — a backend restart, a proxy timeout — the page would otherwise sit
+    // silently showing stale traffic, which is the worst failure mode for a
+    // monitor. Paused while the operator has paused the feed.
+    refetchInterval: paused ? false : 15_000,
   });
 
   React.useEffect(() => {
@@ -127,7 +133,9 @@ export default function LiveMonitorPage() {
                   <td className="mono whitespace-nowrap text-xs text-muted-foreground">
                     {fmtTime(e.created_at ?? (e as any).timestamp)}
                   </td>
-                  <td className="mono max-w-[130px] truncate text-xs">{e.user ?? "anon"}</td>
+                  <td className="max-w-[190px]">
+                    <IdentityCell identity={(e as any).identity} fallback={e.user} />
+                  </td>
                   <td className="max-w-[380px] truncate text-xs">{e.prompt_preview}</td>
                   <td>
                     <AttackBadge attack={e.attack} />

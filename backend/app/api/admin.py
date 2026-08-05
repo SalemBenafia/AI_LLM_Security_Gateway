@@ -62,18 +62,25 @@ def _app_stats() -> dict:
 async def events(
     limit: int = 50, offset: int = 0, decision: str | None = None,
     attack: str | None = None, severity: str | None = None,
+    user: str | None = None,
     conversation_id: str | None = None, unknown_only: bool = False, hours: int = 168,
+    db: Session = Depends(get_db),
 ):
-    return await _proxy_get("events", {
+    payload = await _proxy_get("events", {
         "limit": limit, "offset": offset, "decision": decision, "attack": attack,
-        "severity": severity, "conversation_id": conversation_id,
+        "severity": severity, "user": user, "conversation_id": conversation_id,
         "unknown_only": unknown_only, "hours": hours,
     })
+    await asyncio.to_thread(_attach_identity, db, payload.get("items", []))
+    return payload
 
 
 @router.get("/events/{event_id}")
-async def event_detail(event_id: str):
-    return await _proxy_get(f"events/{event_id}")
+async def event_detail(event_id: str, db: Session = Depends(get_db)):
+    payload = await _proxy_get(f"events/{event_id}")
+    rows = [payload, *payload.get("conversation_timeline", [])]
+    await asyncio.to_thread(_attach_identity, db, rows)
+    return payload
 
 
 @router.post("/events/{event_id}/feedback")
@@ -273,6 +280,20 @@ def _label(ref: str | None, identities: dict[str, dict]) -> dict:
     return {"user_id": ref, "email": None, "full_name": ref, "role": None, "known": False}
 
 
+def _attach_identity(db: Session, items: list[dict], key: str = "user") -> list[dict]:
+    """Resolve each row's caller reference into an identity, in one query.
+
+    Rows whose ref this application never issued keep an explicit
+    `known: false` rather than being dressed up as a user. Traffic reaching the
+    gateway through /v1/analyze — benchmarks, the red-team runner, integration
+    tests — carries no caller at all, and saying so is more useful than "anon".
+    """
+    identities = _identities(db, [i.get(key) for i in items])
+    for item in items:
+        item["identity"] = _label(item.get(key), identities)
+    return items
+
+
 @router.get("/honeypot/sessions")
 async def honeypot_sessions(
     limit: int = 50,
@@ -376,19 +397,20 @@ async def redteam_run(payload: dict = Body(...)):
 def all_conversations(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_db)):
     """Every user's conversations — the Conversation Analysis index."""
     rows = (
-        db.query(Conversation, User.email)
+        db.query(Conversation, User.email, User.role, User.full_name)
         .join(User, User.id == Conversation.user_id)
         .order_by(Conversation.updated_at.desc())
         .limit(limit)
         .all()
     )
     return {"items": [{
-        "id": c.id, "title": c.title, "user_email": email,
+        "id": c.id, "title": c.title, "user_email": email, "user_role": role,
+        "user_name": name,
         "message_count": c.message_count or 0,
         "max_risk_score": c.max_risk_score or 0.0,
         "blocked_count": c.blocked_count or 0,
         "updated_at": c.updated_at.isoformat() if c.updated_at else None,
-    } for c, email in rows]}
+    } for c, email, role, name in rows]}
 
 
 @router.get("/conversations/{conversation_id}")
@@ -402,6 +424,13 @@ def conversation_detail(conversation_id: str, db: Session = Depends(get_db)):
         "id": conversation.id,
         "title": conversation.title,
         "user_email": user.email if user else None,
+        # Full identity, so the transcript header can name who is talking
+        # without the page having to fetch the user separately.
+        "identity": {
+            "user_id": user.id, "email": user.email, "full_name": user.full_name,
+            "role": user.role, "is_active": user.is_active, "known": True,
+        } if user else {"user_id": conversation.user_id, "email": None,
+                        "full_name": "unknown", "role": None, "known": False},
         "max_risk_score": conversation.max_risk_score,
         "blocked_count": conversation.blocked_count,
         "messages": [{
@@ -436,12 +465,32 @@ async def events_websocket(websocket: WebSocket):
 
     await websocket.accept()
 
+    import json
+
     import websockets
 
     upstream_url = settings.gateway_url.replace("http://", "ws://").replace("https://", "wss://")
+    # Small cache: the live feed is dominated by a handful of callers, so this
+    # turns a per-frame database lookup into one lookup per caller.
+    identity_cache: dict[str, dict] = {}
+
+    def resolve(ref: str | None) -> dict:
+        if ref not in identity_cache:
+            with SessionLocal() as db:
+                identity_cache[ref] = _label(ref, _identities(db, [ref] if ref else []))
+        return identity_cache[ref]
+
     try:
         async with websockets.connect(f"{upstream_url}/admin/ws/events") as upstream:
             async for message in upstream:
+                # Name the caller before the frame reaches the monitor, so the
+                # live view and the paged view agree on who did what.
+                try:
+                    event = json.loads(message)
+                    event["identity"] = await asyncio.to_thread(resolve, event.get("user"))
+                    message = json.dumps(event)
+                except Exception:  # noqa: BLE001
+                    pass  # a frame we cannot parse still gets relayed verbatim
                 await websocket.send_text(message)
     except WebSocketDisconnect:
         pass
