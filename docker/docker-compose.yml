@@ -6,7 +6,16 @@
 # `infrastructure/bootstrap_infra.sh`. Both paths produce the same topology and
 # read the same .env; this file is what you use on a host that has Docker.
 #
-#   docker compose -f docker/docker-compose.yml up -d
+# This file is the CPU-safe baseline: it starts on any machine with Docker, with
+# no NVIDIA runtime required. The GPU pieces — the local vLLM inference server
+# and CUDA for the gateway's models — are opt-in through the `gpu` profile and
+# the companion override:
+#
+#   docker compose --env-file .env -f docker/docker-compose.yml up -d
+#   docker compose --env-file .env -f docker/docker-compose.yml \
+#                  -f docker/docker-compose.gpu.yml --profile gpu up -d
+#
+# `make up` / `make up-gpu` are the same two commands. See GUIDE.md.
 # ==============================================================================
 name: aisec
 
@@ -117,19 +126,21 @@ services:
     ports: ["127.0.0.1:5000:5000"]
     restart: unless-stopped
 
+  # Local inference server. GPU-only, so it belongs to the `gpu` profile and is
+  # not started by a plain `docker compose up`. Without it, point the gateway at
+  # any other OpenAI-compatible endpoint with UPSTREAM_LLM_URL (see GUIDE.md).
   vllm:
     image: vllm/vllm-openai:latest
+    profiles: ["gpu"]
     command: >
       --model ${VLLM_MODEL:-TinyLlama/TinyLlama-1.1B-Chat-v1.0}
       --served-model-name ${VLLM_SERVED_MODEL_NAME:-tinyllama-chat}
       --gpu-memory-utilization ${VLLM_GPU_MEMORY_UTILIZATION:-0.22}
       --max-model-len ${VLLM_MAX_MODEL_LEN:-2048}
-    volumes: ["${HF_HOME:-~/.cache/huggingface}:/root/.cache/huggingface"]
+    # A named volume by default so the weights survive `docker compose down`;
+    # set HF_CACHE_DIR to an absolute path to share the host's Hugging Face cache.
+    volumes: ["${HF_CACHE_DIR:-hf_cache}:/root/.cache/huggingface"]
     ports: ["127.0.0.1:8001:8000"]
-    deploy:
-      resources:
-        reservations:
-          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
     restart: unless-stopped
 
   gateway:
@@ -141,7 +152,18 @@ services:
       redis: {condition: service_healthy}
       minio: {condition: service_healthy}
     env_file: [../.env]
+    # These override .env, which carries host paths and host addresses. Inside
+    # the container the services are reachable by compose service name and the
+    # repository lives at /app.
     environment:
+      PROJECT_ROOT: /app
+      MODELS_ROOT: /app/models
+      DATASETS_ROOT: /app/datasets
+      MODERNBERT_MODEL_PATH: /app/models/modernbert-security
+      QWEN_LORA_PATH: /app/models/security-qwen-lora
+      XGBOOST_MODEL_PATH: /app/models/xgboost-risk
+      ISOFOREST_MODEL_PATH: /app/models/isolation-forest-behavior
+      HF_HOME: /root/.cache/huggingface
       POSTGRES_HOST: postgres
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-aisec}:${POSTGRES_PASSWORD:-aisec_dev_password}@postgres:5432/${POSTGRES_DB:-aisec}
       REDIS_URL: redis://redis:6379/0
@@ -149,13 +171,22 @@ services:
       MINIO_ENDPOINT: minio:9000
       MLFLOW_TRACKING_URI: http://mlflow:5000
       OPA_URL: http://opa:8181
-      OPENAI_BASE_URL: http://vllm:8000/v1
-    volumes: ["../models:/app/models", "../datasets:/app/datasets"]
+      GATEWAY_HOST: 0.0.0.0
+      # CPU baseline. The gpu override switches both of these back on — the Qwen
+      # reasoning agent is unusably slow on CPU, and the gateway boots degraded
+      # (rule engine + whatever else loads) rather than refusing to start.
+      GATEWAY_DEVICE: cpu
+      ENABLE_REASONING_AGENT: "false"
+      OPENAI_BASE_URL: ${UPSTREAM_LLM_URL:-http://vllm:8000/v1}
+    volumes:
+      - "../models:/app/models"
+      - "../datasets:/app/datasets"
+      - "../scripts:/app/scripts:ro"     # so `make seed` can run inside the container
+      - "hf_cache:/root/.cache/huggingface"
     ports: ["127.0.0.1:8100:8100"]
-    deploy:
-      resources:
-        reservations:
-          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+    # Lets UPSTREAM_LLM_URL point at something running on the host itself
+    # (Ollama, LM Studio, a local llama.cpp server) on Linux as well as Desktop.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     restart: unless-stopped
 
   backend:
@@ -167,7 +198,10 @@ services:
     env_file: [../.env]
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-aisec}:${POSTGRES_PASSWORD:-aisec_dev_password}@postgres:5432/${POSTGRES_DB:-aisec}
+      REDIS_URL: redis://redis:6379/0
       GATEWAY_URL: http://gateway:8100
+    volumes:
+      - "../scripts:/app/scripts:ro"     # so `make seed` can run inside the container
     ports: ["127.0.0.1:8000:8000"]
     restart: unless-stopped
 
@@ -175,6 +209,10 @@ services:
     build:
       context: ../frontend
       dockerfile: ../docker/Dockerfile.frontend
+      # Next.js inlines NEXT_PUBLIC_* at build time, so the browser-facing API
+      # URL has to be known here, not only at runtime.
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports: ["127.0.0.1:3000:3000"]
@@ -186,3 +224,4 @@ volumes:
   redis_data:
   neo4j_data:
   minio_data:
+  hf_cache:

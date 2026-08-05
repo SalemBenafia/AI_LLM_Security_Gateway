@@ -70,26 +70,34 @@ scripts/               Bootstrap, seeding, evaluation, red-team CLI
 
 ## Quick start
 
+With Docker and `make` — the full walkthrough is in [`GUIDE.md`](GUIDE.md):
+
 ```bash
 git clone https://github.com/SalemBenafia/AI_LLM_Security_Gateway.git
 cd AI_LLM_Security_Gateway
-cp .env.example .env
 
-# 1. data plane (PostgreSQL, Redis, Neo4j, MinIO, MLflow, OPA)
-bash infrastructure/bootstrap_infra.sh        # native (no Docker required)
-# or: docker compose -f docker/docker-compose.yml up -d
+make env       # .env + runtime folders
+make up        # build and start everything  (make up-gpu on an NVIDIA host)
+make seed      # accounts, default policy, knowledge base
+make traffic   # real traffic, so the dashboards have data
 
-# 2. build datasets and train all four models
-bash scripts/train_all.sh
-
-# 3. run the stack
-bash scripts/start_all.sh
-
-# 4. open the chatbot / admin console
-#    http://localhost:3000
+# http://localhost:3000  —  admin@aisec.dev / Admin#12345
 ```
 
-See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for the operational detail.
+No GPU is required to run it; `make train` (GPU, ~1 h) adds the trained models,
+without which the gateway enforces with its rule engine alone.
+
+Without Docker, the same stack provisions natively:
+
+```bash
+bash infrastructure/bootstrap_infra.sh   # data plane: PostgreSQL, Redis, Neo4j, MinIO, MLflow, OPA
+bash scripts/train_all.sh                # datasets + all four models
+bash scripts/start_all.sh                # vLLM → gateway → backend → frontend
+python scripts/seed.py                   # accounts, policy, knowledge base
+```
+
+[`GUIDE.md`](GUIDE.md) is the zero-to-running setup guide;
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md) has the operational detail.
 
 ---
 

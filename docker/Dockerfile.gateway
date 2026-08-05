@@ -11,7 +11,11 @@ ENV PATH=/venv/bin:$PATH
 
 WORKDIR /app
 COPY ai-security-service/requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt \
+# torch is pinned to a +cu126 local version, which only exists on PyTorch's own
+# index — a plain `pip install -r` resolves everything else and then fails on it.
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cu126
+RUN pip install --upgrade pip \
+    && pip install --extra-index-url ${TORCH_INDEX_URL} -r requirements.txt \
     && python -m spacy download en_core_web_sm
 
 COPY ai-security-service/ /app/

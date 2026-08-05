@@ -1,0 +1,28 @@
+# ==============================================================================
+# GPU overlay for docker-compose.yml.
+#
+# Everything CUDA-specific lives here so the base file starts on any machine.
+# Requires an NVIDIA GPU plus the NVIDIA Container Toolkit on the host:
+#
+#   docker compose --env-file .env -f docker/docker-compose.yml \
+#                  -f docker/docker-compose.gpu.yml --profile gpu up -d
+#
+# `--profile gpu` is what starts the local vLLM inference server; the override
+# alone only grants the containers access to the GPU.  `make up-gpu` does both.
+# ==============================================================================
+services:
+  vllm:
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+
+  gateway:
+    environment:
+      GATEWAY_DEVICE: cuda
+      ENABLE_REASONING_AGENT: ${ENABLE_REASONING_AGENT:-true}
+      OPENAI_BASE_URL: ${UPSTREAM_LLM_URL:-http://vllm:8000/v1}
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
