@@ -1,0 +1,111 @@
+# AI LLM Security Gateway as a Service
+
+**An intelligent protection layer for OpenAI-compatible Large Language Model applications.**
+
+The gateway sits between an AI application and its LLM provider and decides, per request,
+whether to **ALLOW**, **MODIFY**, **BLOCK**, or divert to a **HONEYPOT** — using
+conversation-level analysis rather than single-prompt pattern matching.
+
+A deliberately simple customer-support chatbot ships alongside it as a demo client, proving
+that any OpenAI-compatible application can adopt the gateway by changing one base URL.
+
+---
+
+## What makes it different
+
+Most LLM firewalls stop at `prompt → regex → block`. This one adds:
+
+| Capability | How |
+|---|---|
+| Conversation-level security | Redis/PostgreSQL/Neo4j-backed memory; multi-turn escalation detection |
+| Multi-agent analysis | 9 specialised agents orchestrated by LangGraph, each using the right technology |
+| Reasoning over unknown attacks | Qwen2.5-1.5B LoRA fine-tuned as a security analyst |
+| Behavioural anomaly detection | Isolation Forest + engineered session features |
+| Adaptive honeypot | A fake AI environment that engages attackers and harvests technique |
+| Human-in-the-loop learning | Analyst-validated honeypot captures feed the next training round |
+| Full MLOps | MLflow registry + MinIO artifacts + reproducible training pipeline |
+
+---
+
+## Architecture
+
+```
+User → Next.js chatbot → FastAPI backend → ══ AI SECURITY GATEWAY ══ → vLLM (OpenAI API) → response
+                                              ↓
+                       LangGraph orchestrator drives, in order:
+                       Rule Engine (regex + YARA)          ─┐
+                       Detection Agent (ModernBERT)         │ fast path
+                       Intent Agent (ModernBERT)           ─┘
+                       Memory + Context Agent (Qwen LoRA)  ─┐
+                       Behaviour Agent (Isolation Forest)  ─┘ context path
+                       Sensitive Info Filter (Presidio)
+                       Tool Permission Filter (OPA/RBAC)
+                       Threat Reasoning Agent (Qwen LoRA)
+                       Risk Decision Engine (XGBoost + OPA)
+                              ↓
+                    ALLOW · MODIFY · BLOCK · HONEYPOT
+                              ↓
+                    Gateway Output Filter (leak + PII egress)
+```
+
+Full detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Repository layout
+
+```
+frontend/              Next.js 15 App Router — chat client + admin Security console
+backend/               FastAPI — auth, conversations, admin APIs, WebSockets
+ai-security-service/   The product: gateway runtime (app/) + ML pipeline (ml/)
+docker/                docker-compose + Dockerfiles (portable deployment path)
+infrastructure/        Native provisioning, OPA policies, supervisor units
+models/                Trained artifacts (mirrored to MinIO; git-ignored)
+datasets/              Built datasets (versioned in MinIO; git-ignored)
+docs/                  Architecture, API, runbook, model cards
+scripts/               Bootstrap, seeding, evaluation, red-team CLI
+```
+
+---
+
+## Quick start
+
+```bash
+git clone https://github.com/SalemBenafia/AI_LLM_Security_Gateway.git
+cd AI_LLM_Security_Gateway
+cp .env.example .env
+
+# 1. data plane (PostgreSQL, Redis, Neo4j, MinIO, MLflow, OPA)
+bash infrastructure/bootstrap_infra.sh        # native (no Docker required)
+# or: docker compose -f docker/docker-compose.yml up -d
+
+# 2. build datasets and train all four models
+bash scripts/train_all.sh
+
+# 3. run the stack
+bash scripts/start_all.sh
+
+# 4. open the chatbot / admin console
+#    http://localhost:3000
+```
+
+See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for the operational detail.
+
+---
+
+## Models
+
+| Model | Role | Artifact |
+|---|---|---|
+| ModernBERT (multi-task) | attack + intent + severity + confidence | `models/modernbert-security/` |
+| Qwen2.5-1.5B + LoRA | conversation reasoning, unknown-attack analysis | `models/security-qwen-lora/` |
+| XGBoost | calibrated risk score → decision | `models/xgboost-risk/` |
+| Isolation Forest | session behavioural anomaly | `models/isolation-forest-behavior/` |
+
+All four are registered in MLflow and their artifacts stored in MinIO.
+
+---
+
+## License
+
+Released for academic and research use. See [`LICENSE`](LICENSE).

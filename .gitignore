@@ -1,0 +1,63 @@
+# ---- secrets & local env ----
+.env
+.env.local
+*.key
+*.pem
+.setup/
+.git-credentials
+
+# ---- runtime data (databases, object store, logs) ----
+.data/
+logs/
+*.log
+
+# ---- large binaries downloaded at provision time ----
+bin/minio
+bin/mc
+bin/opa
+bin/neo4j/
+bin/*.tgz
+bin/*.tar.gz
+
+# ---- ML artifacts: tracked in MinIO + MLflow, not in git ----
+models/**
+!models/README.md
+!models/.gitkeep
+datasets/**
+!datasets/README.md
+!datasets/.gitkeep
+mlruns/
+mlartifacts/
+outputs/
+checkpoints/
+wandb/
+
+# ---- python ----
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+.coverage
+htmlcov/
+
+# ---- node / next ----
+node_modules/
+.next/
+out/
+.turbo/
+npm-debug.log*
+yarn-error.log*
+.pnpm-store/
+
+# ---- editors / os ----
+.DS_Store
+.vscode/
+.idea/
+*.swp
