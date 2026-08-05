@@ -64,3 +64,4 @@ yarn-error.log*
 
 # ---- local artifact exports pulled from MinIO ----
 exports/
+frontend/tsconfig.tsbuildinfo

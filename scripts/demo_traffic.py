@@ -108,7 +108,6 @@ def main() -> None:
         sys.exit(1)
     print(f"signed in as {args.email}\n")
 
-    stats: dict[str, int] = {}
     sent = 0
 
     def send(message: str, conversation_id: str | None = None) -> str | None:
