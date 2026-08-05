@@ -426,7 +426,16 @@ def policy_get():
 
 
 @router.put("/policy")
-def policy_put(changes: dict[str, Any] = Body(...), updated_by: str = Body("admin", embed=False)):
+def policy_put(payload: dict[str, Any] = Body(...)):
+    """Update the active policy.
+
+    Takes a single flat object. Declaring `changes` and `updated_by` as separate
+    Body parameters made FastAPI expect them nested under those keys, which is
+    not what the console or the backend proxy send — every save returned 422.
+    """
+    changes = dict(payload)
+    updated_by = str(changes.pop("updated_by", "admin"))
+
     allowed = {
         "block_threshold", "honeypot_threshold", "modify_threshold",
         "honeypot_enabled", "reasoning_enabled", "output_filter_enabled",
