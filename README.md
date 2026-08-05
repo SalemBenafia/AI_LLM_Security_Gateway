@@ -124,6 +124,8 @@ Released for academic and research use. See [`LICENSE`](LICENSE).
 
 Measured on the reference hardware (one RTX 3090). Full detail and methodology in
 [`docs/EVALUATION.md`](docs/EVALUATION.md); reproduce with `scripts/benchmark.py`.
+How the models are trained — datasets, calibration, and the failure modes the
+pipeline guards against — is in [`docs/TRAINING.md`](docs/TRAINING.md).
 
 | | |
 |---|---|
