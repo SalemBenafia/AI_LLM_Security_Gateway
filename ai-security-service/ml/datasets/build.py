@@ -205,11 +205,7 @@ def split_conversations(convos: list[ConversationRecord]) -> list[ConversationRe
 # --------------------------------------------------------------------------- #
 # persistence
 # --------------------------------------------------------------------------- #
-def write_jsonl(path: Path, rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+from ml.datasets.jsonl_io import write_jsonl  # noqa: E402  (safe JSONL writer)
 
 
 def upload_to_minio(local_dir: Path, version: str) -> dict:
