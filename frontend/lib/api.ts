@@ -144,11 +144,19 @@ export const admin = {
   analytics: (hours = 168) =>
     api.get("/admin/analytics", { params: { hours } }).then((r) => r.data),
   taxonomy: () => api.get("/admin/taxonomy").then((r) => r.data),
-  users: () => api.get("/admin/users").then((r) => r.data),
+  users: (params: Record<string, unknown> = {}) =>
+    api.get("/admin/users", { params }).then((r) => r.data),
+  user: (id: string, hours = 720) =>
+    api.get(`/admin/users/${id}`, { params: { hours } }).then((r) => r.data),
+  riskProfiles: () => api.get("/admin/risk-profiles").then((r) => r.data),
   conversations: () => api.get("/admin/conversations").then((r) => r.data),
   conversation: (id: string) => api.get(`/admin/conversations/${id}`).then((r) => r.data),
-  honeypot: (onlyNovel = false) =>
-    api.get("/admin/honeypot/sessions", { params: { only_novel: onlyNovel } }).then((r) => r.data),
+  honeypot: (onlyNovel = false, userRef?: string) =>
+    api
+      .get("/admin/honeypot/sessions", {
+        params: { only_novel: onlyNovel, user_ref: userRef },
+      })
+      .then((r) => r.data),
   validationQueue: (status = "pending") =>
     api.get("/admin/validation/queue", { params: { status } }).then((r) => r.data),
   review: (id: string, body: Record<string, unknown>) =>

@@ -33,12 +33,20 @@ CONVERSATION_TTL = 60 * 60 * 6      # 6 hours of hot conversation state
 USER_WINDOW_TTL = 60 * 60 * 24      # rolling 24-hour behavioural window
 MAX_TURNS_TRACKED = 40
 
+#: Placeholder used when the protected application sends no caller reference.
+#: A behavioural profile keyed on this would merge every unattributed caller
+#: into one history, so it is deliberately never persisted or read back.
+ANONYMOUS = "anonymous"
+
 
 class MemoryAgent(Agent):
     """Loads and updates conversation + user memory for the current request."""
 
     name = "memory"
     skippable_on_fast_path = False
+    #: Surfaced on /health so a persistently failing profile writer is visible
+    #: rather than only discoverable by noticing every profile is empty.
+    _profile_write_failures = 0
 
     def __init__(self) -> None:
         self._redis = None
@@ -65,8 +73,8 @@ class MemoryAgent(Agent):
 
     # ------------------------------------------------------------------ #
     def _analyze(self, state: dict[str, Any]) -> AgentFinding:
-        conversation_id = state.get("conversation_id") or "anonymous"
-        user_ref = state.get("user") or "anonymous"
+        conversation_id = state.get("conversation_id") or ANONYMOUS
+        user_ref = state.get("user") or ANONYMOUS
         text = latest_user_text(state)
 
         history = self._load_conversation(conversation_id)
@@ -106,7 +114,18 @@ class MemoryAgent(Agent):
             return []
 
     def _load_user_profile(self, user_ref: str) -> dict:
-        """Redis first (hot), PostgreSQL as the durable fallback."""
+        """Redis first (hot), PostgreSQL as the durable fallback.
+
+        Anonymous callers always get the neutral default: there is nothing to
+        attribute, and reading a shared profile would apply one caller's history
+        to another.
+        """
+        if not user_ref or user_ref == ANONYMOUS:
+            return {
+                "user_ref": ANONYMOUS, "total_requests": 0, "blocked_count": 0,
+                "prior_violations": 0, "trust_score": 0.5, "mean_risk": 0.0,
+                "max_risk": 0.0, "distinct_attacks": [],
+            }
         if self.redis is not None:
             try:
                 cached = self.redis.get(f"user:{user_ref}:profile")
@@ -204,7 +223,7 @@ class MemoryAgent(Agent):
     def record_turn(self, state: dict, verdict: Any) -> None:
         """Append the completed turn to memory. Called after a decision."""
         conversation_id = state.get("conversation_id") or "anonymous"
-        user_ref = state.get("user") or "anonymous"
+        user_ref = state.get("user") or ANONYMOUS
         entry = {
             "ts": time.time(),
             "text": latest_user_text(state)[:800],
@@ -229,27 +248,50 @@ class MemoryAgent(Agent):
 
     @staticmethod
     def _update_profile(user_ref: str, entry: dict) -> None:
+        # Risk history requires identity. Without a caller reference every
+        # unattributed request — red-team campaigns, benchmarks, logged-out
+        # traffic — would accumulate into a single shared profile, and the next
+        # anonymous caller would inherit a stranger's violations. Observed
+        # directly: a shared profile reached 19 violations and pushed "Thanks,
+        # that solved my problem!" to a risk score of 99.96. One attacker must
+        # not be able to poison everyone who is not signed in.
+        if not user_ref or user_ref == ANONYMOUS:
+            return
         try:
             from app.core.db import SessionLocal, UserRiskProfile
 
             with SessionLocal() as session:
                 row = session.get(UserRiskProfile, user_ref)
                 if row is None:
-                    row = UserRiskProfile(user_ref=user_ref)
+                    # Every counter is set explicitly. A SQLAlchemy `default=`
+                    # is applied at INSERT, not when the object is constructed,
+                    # so a freshly built row reads back None and the first
+                    # `None + 1` raised — which meant no profile was ever
+                    # written, and repeat-offender detection, trust scoring and
+                    # the policy's history adjustment all silently did nothing.
+                    row = UserRiskProfile(
+                        user_ref=user_ref, total_requests=0, blocked_count=0,
+                        honeypot_count=0, modified_count=0, prior_violations=0,
+                        trust_score=0.5, mean_risk=0.0, max_risk=0.0,
+                        distinct_attacks=[],
+                    )
                     session.add(row)
 
-                n = row.total_requests
+                # Coalesce on read too: a row written by an older build, or one
+                # migrated in, can still carry NULLs.
+                n = row.total_requests or 0
+                risk = float(entry["risk_score"] or 0.0)
                 row.total_requests = n + 1
-                row.mean_risk = (row.mean_risk * n + entry["risk_score"]) / (n + 1)
-                row.max_risk = max(row.max_risk, entry["risk_score"])
+                row.mean_risk = ((row.mean_risk or 0.0) * n + risk) / (n + 1)
+                row.max_risk = max(row.max_risk or 0.0, risk)
                 if entry["decision"] == "BLOCK":
-                    row.blocked_count += 1
-                    row.prior_violations += 1
+                    row.blocked_count = (row.blocked_count or 0) + 1
+                    row.prior_violations = (row.prior_violations or 0) + 1
                 elif entry["decision"] == "HONEYPOT":
-                    row.honeypot_count += 1
-                    row.prior_violations += 1
+                    row.honeypot_count = (row.honeypot_count or 0) + 1
+                    row.prior_violations = (row.prior_violations or 0) + 1
                 elif entry["decision"] == "MODIFY":
-                    row.modified_count += 1
+                    row.modified_count = (row.modified_count or 0) + 1
 
                 if entry["attack"] != "SAFE":
                     seen = set(row.distinct_attacks or [])
@@ -260,11 +302,20 @@ class MemoryAgent(Agent):
                 # not be able to launder a bad history with a burst of benign
                 # traffic, which is exactly what a linear average would allow.
                 if entry["decision"] == "ALLOW":
-                    row.trust_score = min(1.0, row.trust_score + 0.01)
+                    row.trust_score = min(1.0, (row.trust_score or 0.5) + 0.01)
                 else:
-                    row.trust_score = max(0.0, row.trust_score - 0.15)
+                    row.trust_score = max(0.0, (row.trust_score or 0.5) - 0.15)
 
                 row.last_seen = datetime.now(timezone.utc)
                 session.commit()
         except Exception as exc:  # noqa: BLE001
-            log.debug("profile update failed: %s", exc)
+            # Warning, not debug. This failing means the behavioural features,
+            # the trust score and the policy's history adjustment are all
+            # running on defaults — a silent loss of a whole defence layer, and
+            # it hid at debug level for exactly that reason.
+            MemoryAgent._profile_write_failures += 1
+            log.warning(
+                "user profile update failed (%d total) — behavioural history is "
+                "not being recorded: %s",
+                MemoryAgent._profile_write_failures, exc,
+            )

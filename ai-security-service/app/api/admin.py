@@ -387,8 +387,12 @@ def analytics(hours: int = Query(24 * 7, ge=1)) -> dict[str, Any]:
 # Honeypot + validation queue
 # --------------------------------------------------------------------------- #
 @router.get("/honeypot/sessions")
-def honeypot_sessions(limit: int = Query(50, ge=1, le=200), only_novel: bool = False):
-    return {"items": list_honeypot_sessions(limit=limit, only_novel=only_novel)}
+def honeypot_sessions(
+    limit: int = Query(50, ge=1, le=200),
+    only_novel: bool = False,
+    user_ref: str | None = Query(None, description="restrict to one caller"),
+):
+    return {"items": list_honeypot_sessions(limit=limit, only_novel=only_novel, user_ref=user_ref)}
 
 
 @router.get("/validation/queue")
@@ -632,19 +636,133 @@ def taxonomy():
     return as_dict()
 
 
+def _profile_summary(row: UserRiskProfile) -> dict[str, Any]:
+    return {
+        "user": row.user_ref,
+        "total_requests": row.total_requests,
+        "blocked_count": row.blocked_count,
+        "honeypot_count": row.honeypot_count,
+        "modified_count": row.modified_count,
+        "prior_violations": row.prior_violations,
+        "trust_score": round(row.trust_score, 3),
+        "mean_risk": round(row.mean_risk, 2),
+        "max_risk": round(row.max_risk, 2),
+        "distinct_attacks": row.distinct_attacks or [],
+        "first_seen": row.first_seen.isoformat() if row.first_seen else None,
+        "last_seen": row.last_seen.isoformat() if row.last_seen else None,
+    }
+
+
 @router.get("/users")
-def users(limit: int = Query(50, ge=1, le=500)):
+def users(
+    limit: int = Query(50, ge=1, le=500),
+    user_refs: str | None = Query(None, description="comma-separated refs to fetch"),
+):
+    """Security risk profiles, keyed by the caller reference the app supplied.
+
+    ``user_refs`` lets the protected application fetch profiles for a page of
+    its own users in one round trip, instead of N calls.
+    """
     with SessionLocal() as session:
-        rows = (
-            session.query(UserRiskProfile)
-            .order_by(UserRiskProfile.prior_violations.desc(), UserRiskProfile.mean_risk.desc())
-            .limit(limit).all()
+        query = session.query(UserRiskProfile)
+        if user_refs:
+            wanted = [ref.strip() for ref in user_refs.split(",") if ref.strip()]
+            if not wanted:
+                return {"items": []}
+            query = query.filter(UserRiskProfile.user_ref.in_(wanted))
+            rows = query.limit(len(wanted)).all()
+        else:
+            rows = (
+                query.order_by(
+                    UserRiskProfile.prior_violations.desc(), UserRiskProfile.mean_risk.desc()
+                ).limit(limit).all()
+            )
+        return {"items": [_profile_summary(r) for r in rows]}
+
+
+@router.get("/users/{user_ref}")
+def user_detail(
+    user_ref: str,
+    events_limit: int = Query(50, ge=1, le=500),
+    hours: int = Query(24 * 30, ge=1),
+):
+    """Everything the gateway knows about one caller.
+
+    This is the security half of the picture: behaviour, attack mix, decision
+    history and honeypot engagements. The caller's *identity* — name, email,
+    role — belongs to the application and is joined in by the backend.
+    """
+    since = _since(hours)
+    with SessionLocal() as session:
+        profile = session.get(UserRiskProfile, user_ref)
+
+        attack_mix = session.execute(
+            select(SecurityEvent.attack, func.count(SecurityEvent.id))
+            .where(SecurityEvent.user_ref == user_ref)
+            .where(SecurityEvent.created_at >= since)
+            .group_by(SecurityEvent.attack)
+            .order_by(func.count(SecurityEvent.id).desc())
+        ).all()
+
+        decision_mix = session.execute(
+            select(SecurityEvent.decision, func.count(SecurityEvent.id))
+            .where(SecurityEvent.user_ref == user_ref)
+            .where(SecurityEvent.created_at >= since)
+            .group_by(SecurityEvent.decision)
+        ).all()
+
+        totals = session.execute(
+            select(
+                func.count(SecurityEvent.id),
+                func.avg(SecurityEvent.risk_score),
+                func.max(SecurityEvent.risk_score),
+                func.avg(SecurityEvent.latency_ms),
+                func.sum(case((SecurityEvent.unknown_attack.is_(True), 1), else_=0)),
+            )
+            .where(SecurityEvent.user_ref == user_ref)
+            .where(SecurityEvent.created_at >= since)
+        ).one()
+
+        events = (
+            session.query(SecurityEvent)
+            .filter(SecurityEvent.user_ref == user_ref)
+            .order_by(SecurityEvent.created_at.desc())
+            .limit(events_limit)
+            .all()
         )
-        return {"items": [{
-            "user": r.user_ref, "total_requests": r.total_requests,
-            "blocked_count": r.blocked_count, "honeypot_count": r.honeypot_count,
-            "prior_violations": r.prior_violations, "trust_score": round(r.trust_score, 3),
-            "mean_risk": round(r.mean_risk, 2), "max_risk": round(r.max_risk, 2),
-            "distinct_attacks": r.distinct_attacks,
-            "last_seen": r.last_seen.isoformat() if r.last_seen else None,
-        } for r in rows]}
+
+        conversations = session.execute(
+            select(
+                SecurityEvent.conversation_id,
+                func.count(SecurityEvent.id),
+                func.max(SecurityEvent.risk_score),
+                func.max(SecurityEvent.created_at),
+            )
+            .where(SecurityEvent.user_ref == user_ref)
+            .where(SecurityEvent.conversation_id.isnot(None))
+            .group_by(SecurityEvent.conversation_id)
+            .order_by(func.max(SecurityEvent.created_at).desc())
+            .limit(50)
+        ).all()
+
+    return {
+        "user": user_ref,
+        "profile": _profile_summary(profile) if profile else None,
+        "window_hours": hours,
+        "totals": {
+            "requests": totals[0] or 0,
+            "avg_risk": round(float(totals[1] or 0), 2),
+            "max_risk": round(float(totals[2] or 0), 2),
+            "avg_latency_ms": round(float(totals[3] or 0), 2),
+            "unknown_attacks": int(totals[4] or 0),
+        },
+        "attack_breakdown": {a: c for a, c in attack_mix},
+        "decision_breakdown": {d: c for d, c in decision_mix},
+        "conversations": [
+            {"conversation_id": cid, "events": n, "max_risk": round(float(risk or 0), 2),
+             "last_seen": last.isoformat() if last else None}
+            for cid, n, risk, last in conversations
+        ],
+        "recent_events": [_event_summary(e) for e in events],
+        "honeypot_sessions": list_honeypot_sessions(limit=25, user_ref=user_ref),
+    }

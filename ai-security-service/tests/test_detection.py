@@ -187,3 +187,81 @@ def test_missing_features_default_to_zero_not_error():
     row = to_row(behavior_features({}), BEHAVIOR_FEATURES)
     assert len(row) == len(BEHAVIOR_FEATURES)
     assert set(row) == {0.0}
+
+
+# --------------------------------------------------------------------------- #
+# user risk profile
+# --------------------------------------------------------------------------- #
+def test_user_profile_is_created_with_initialised_counters():
+    """A new profile must not rely on SQLAlchemy column defaults.
+
+    `default=0` is applied at INSERT, not when the object is constructed, so a
+    freshly built row reads back None and the first `None + 1` raises. That
+    exact bug meant no profile was ever written, and repeat-offender detection,
+    trust scoring and the policy's history adjustment all silently ran on
+    defaults — hidden because the failure was caught and logged at debug level.
+    """
+    from app.agents.memory import MemoryAgent
+    from app.core.db import SessionLocal, UserRiskProfile
+
+    ref = "pytest-profile-user"
+    with SessionLocal() as session:
+        existing = session.get(UserRiskProfile, ref)
+        if existing:
+            session.delete(existing)
+            session.commit()
+
+    before = MemoryAgent._profile_write_failures
+    for decision, risk in (("BLOCK", 90.0), ("ALLOW", 4.0), ("HONEYPOT", 70.0), ("MODIFY", 50.0)):
+        MemoryAgent._update_profile(ref, {
+            "ts": 0, "text": "x", "attack": "PROMPT_INJECTION",
+            "decision": decision, "risk_score": risk,
+        })
+
+    assert MemoryAgent._profile_write_failures == before, "profile write raised"
+
+    with SessionLocal() as session:
+        row = session.get(UserRiskProfile, ref)
+        assert row is not None, "no profile row was written"
+        assert row.total_requests == 4
+        assert row.blocked_count == 1
+        assert row.honeypot_count == 1
+        assert row.modified_count == 1
+        # BLOCK and HONEYPOT each count as a violation; MODIFY does not.
+        assert row.prior_violations == 2
+        assert 0.0 <= row.trust_score <= 1.0
+        assert row.trust_score < 0.5, "trust should fall after violations"
+        assert row.max_risk == 90.0
+        assert "PROMPT_INJECTION" in (row.distinct_attacks or [])
+        session.delete(row)
+        session.commit()
+
+
+def test_anonymous_callers_never_share_a_risk_profile():
+    """Risk history requires identity.
+
+    Without a caller reference, every unattributed request — red-team runs,
+    benchmarks, logged-out traffic — would accumulate into one shared profile,
+    and the next anonymous caller would inherit a stranger's violations. That
+    happened: a shared profile reached 19 violations and pushed "Thanks, that
+    solved my problem!" to a risk score of 99.96.
+    """
+    from app.agents.memory import ANONYMOUS, MemoryAgent
+    from app.core.db import SessionLocal, UserRiskProfile
+
+    entry = {"ts": 0, "text": "x", "attack": "PROMPT_INJECTION",
+             "decision": "BLOCK", "risk_score": 99.0}
+    for ref in (ANONYMOUS, "", None):
+        MemoryAgent._update_profile(ref, entry)
+
+    with SessionLocal() as session:
+        assert session.get(UserRiskProfile, ANONYMOUS) is None, (
+            "an anonymous profile was persisted — one attacker would poison "
+            "every unattributed caller"
+        )
+
+    # Reading one must yield neutral defaults, not another caller's history.
+    profile = MemoryAgent()._load_user_profile(ANONYMOUS)
+    assert profile["prior_violations"] == 0
+    assert profile["trust_score"] == 0.5
+    assert profile["mean_risk"] == 0.0

@@ -255,13 +255,24 @@ def export_approved_to_dataset(limit: int = 5000) -> list[dict[str, Any]]:
         } for r in rows]
 
 
-def list_honeypot_sessions(limit: int = 50, only_novel: bool = False) -> list[dict[str, Any]]:
+def list_honeypot_sessions(
+    limit: int = 50, only_novel: bool = False, user_ref: str | None = None
+) -> list[dict[str, Any]]:
+    """Captured honeypot engagements, newest first.
+
+    ``user_ref`` is the identifier the protected application supplied for the
+    caller. The gateway stores it opaquely and never resolves it to a person —
+    it protects applications whose user model it does not own. Turning it into a
+    name or an email is the application's job (see the backend's admin routes).
+    """
     from app.core.db import HoneypotSession, SessionLocal
 
     with SessionLocal() as session:
         query = session.query(HoneypotSession)
         if only_novel:
             query = query.filter(HoneypotSession.is_novel.is_(True))
+        if user_ref:
+            query = query.filter(HoneypotSession.user_ref == user_ref)
         rows = query.order_by(HoneypotSession.updated_at.desc()).limit(limit).all()
         return [{
             "id": r.id,

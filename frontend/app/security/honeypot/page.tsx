@@ -183,10 +183,21 @@ export default function HoneypotPage() {
                     className="flex w-full flex-wrap items-center gap-2 p-3 text-left transition-colors hover:bg-accent/40"
                   >
                     <ShieldQuestion className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-[150px]">
+                      <span className="block text-sm font-medium leading-tight">
+                        {s.attacker?.full_name || s.attacker?.email || "anonymous"}
+                      </span>
+                      <span className="mono block text-[11px] text-muted-foreground">
+                        {s.attacker?.email ??
+                          (s.attacker?.known === false && s.user_ref
+                            ? `unregistered · ${String(s.user_ref).slice(0, 18)}`
+                            : "no account")}
+                      </span>
+                    </span>
                     <AttackBadge attack={s.trigger_attack} />
                     {s.is_novel ? <span className="badge decision-HONEYPOT">novel</span> : null}
                     <span className="text-xs text-muted-foreground">{s.turn_count} turns</span>
-                    <RiskScore score={s.trigger_risk ?? 0} />
+                    <RiskScore score={s.peak_risk ?? s.trigger_risk ?? 0} />
                     <span className="ml-auto text-[11px] text-muted-foreground">
                       {fmtDateTime(s.updated_at)}
                     </span>
@@ -194,6 +205,32 @@ export default function HoneypotPage() {
 
                   {openSession === s.id ? (
                     <div className="space-y-2 border-t border-border p-3">
+                      {/* Who, and everything known about this engagement. */}
+                      <div className="grid gap-2 rounded-md bg-muted/40 p-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                        <Detail label="Account">
+                          {s.attacker?.email ?? "not a registered account"}
+                        </Detail>
+                        <Detail label="Name">{s.attacker?.full_name || "—"}</Detail>
+                        <Detail label="Role">{s.attacker?.role || "—"}</Detail>
+                        <Detail label="User ref">
+                          <span className="mono">{s.user_ref ?? "anonymous"}</span>
+                        </Detail>
+                        <Detail label="Conversation">
+                          <span className="mono">{s.conversation_id ?? "—"}</span>
+                        </Detail>
+                        <Detail label="First engaged">{fmtDateTime(s.first_seen)}</Detail>
+                        <Detail label="Last engaged">{fmtDateTime(s.updated_at)}</Detail>
+                        <Detail label="Peak risk">
+                          {(s.peak_risk ?? s.trigger_risk ?? 0).toFixed(1)}
+                        </Detail>
+                        <Detail label="Turns captured">{s.turn_count}</Detail>
+                        <Detail label="Attacks seen">
+                          {(s.attacks_seen ?? []).join(", ") || s.trigger_attack}
+                        </Detail>
+                        <Detail label="Novel technique">{s.is_novel ? "yes" : "no"}</Detail>
+                        <Detail label="Review status">{s.review_status}</Detail>
+                      </div>
+
                       {(s.techniques ?? []).length ? (
                         <div className="flex flex-wrap gap-1">
                           {s.techniques.map((t: string) => (
@@ -235,6 +272,15 @@ export default function HoneypotPage() {
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="stat-label">{label}</p>
+      <p className="truncate">{children}</p>
     </div>
   );
 }

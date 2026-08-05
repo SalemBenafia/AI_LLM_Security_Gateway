@@ -146,6 +146,19 @@ async def health():
         dependencies["postgres"] = {"ok": False, "error": str(exc)[:120]}
 
     dependencies["neo4j"] = get_knowledge_graph().status()
+
+    # A profile writer that is failing means behavioural history, trust scoring
+    # and the policy's history adjustment are all running on defaults. That is a
+    # silent loss of a defence layer, so it is reported rather than logged.
+    try:
+        from app.agents.memory import MemoryAgent
+
+        dependencies["user_profiles"] = {
+            "ok": MemoryAgent._profile_write_failures == 0,
+            "write_failures": MemoryAgent._profile_write_failures,
+        }
+    except Exception:  # noqa: BLE001
+        pass
     dependencies["upstream_llm"] = await get_llm_client().health()
 
     gpu = {}

@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   Sun,
   Swords,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -31,6 +32,7 @@ const NAV = [
   { href: "/security/monitor", label: "Live Monitor", icon: Activity },
   { href: "/security/attacks", label: "Attack Explorer", icon: ShieldAlert },
   { href: "/security/conversations", label: "Conversations", icon: MessageSquare },
+  { href: "/security/users", label: "Users", icon: Users },
   { href: "/security/honeypot", label: "Honeypot", icon: Bug },
   { href: "/security/redteam", label: "Red Team", icon: Swords },
   { href: "/security/models", label: "Models", icon: Boxes },
