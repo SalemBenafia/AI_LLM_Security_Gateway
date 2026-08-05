@@ -148,6 +148,7 @@ whether the gateway is deployable.
 | `502` from `/api/chat` | Gateway cannot reach vLLM | `curl localhost:8001/v1/models`; check `logs/vllm.log`. |
 | Dashboard empty | No traffic yet — it is never fabricated | `python scripts/demo_traffic.py` |
 | Multi-turn attacks not caught | `conversation_id` not passed, or Redis down | Check `/health` → `dependencies.redis`. |
+| Analytics page 500s: `operator does not exist: json <> json` | A `json` column compared with `=`/`!=` — PostgreSQL only defines those for `jsonb` | Use `json_array_length(col) > 0`, or cast to `jsonb`. Covered by `tests/test_admin_endpoints.py`. |
 | Postgres won't start under `/root` | The `postgres` user cannot traverse mode-700 `/root` | Cluster lives at `/var/lib/postgresql/aisec` (already handled). |
 
 ### Logs

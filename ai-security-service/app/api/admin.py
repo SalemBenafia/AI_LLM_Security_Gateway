@@ -305,13 +305,19 @@ def analytics(hours: int = Query(24 * 7, ge=1)) -> dict[str, Any]:
             ).where(SecurityEvent.created_at >= since).where(SecurityEvent.analyst_label.isnot(None))
         ).one()
 
-        # Most-targeted tools: read from the recorded violations rather than a
-        # JSONB aggregate, which keeps this portable across backends and avoids
-        # a second scan of the events table.
+        # Most-targeted tools, counted from the recorded violations.
+        #
+        # The filter uses json_array_length rather than `!= []`: PostgreSQL's
+        # `json` type has no equality operator at all (only `jsonb` does), so
+        # comparing it raises `operator does not exist: json <> json` and the
+        # whole endpoint 500s. Narrowing in SQL still matters — only a small
+        # fraction of events carry a tool violation, and pulling every event's
+        # JSON into the process to filter it here would defeat the point.
         tool_rows = session.execute(
             select(SecurityEvent.tool_violations)
             .where(SecurityEvent.created_at >= since)
-            .where(SecurityEvent.tool_violations != [])
+            .where(SecurityEvent.tool_violations.isnot(None))
+            .where(func.json_array_length(SecurityEvent.tool_violations) > 0)
         ).scalars().all()
         tool_counts: dict[str, int] = {}
         for violations in tool_rows:
