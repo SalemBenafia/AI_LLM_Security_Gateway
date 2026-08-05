@@ -149,6 +149,7 @@ whether the gateway is deployable.
 | Dashboard empty | No traffic yet — it is never fabricated | `python scripts/demo_traffic.py` |
 | Multi-turn attacks not caught | `conversation_id` not passed, or Redis down | Check `/health` → `dependencies.redis`. |
 | Analytics page 500s: `operator does not exist: json <> json` | A `json` column compared with `=`/`!=` — PostgreSQL only defines those for `jsonb` | Use `json_array_length(col) > 0`, or cast to `jsonb`. Covered by `tests/test_admin_endpoints.py`. |
+| MinIO console lists buckets but spins forever when you open one | Its WebSocket (`/ws/objectManager`) rejects an upgrade whose `Origin` does not match the request `Host` — behind a reverse proxy they never match, so REST keeps working while object browsing hangs | Set `CADDY_HEADER_UP_LOCALHOST=9001` in `${WORKSPACE}/.env` and restart Caddy; it rewrites both headers to the upstream address. Note `MINIO_BROWSER_REDIRECT_URL` alone does **not** fix this. |
 | Postgres won't start under `/root` | The `postgres` user cannot traverse mode-700 `/root` | Cluster lives at `/var/lib/postgresql/aisec` (already handled). |
 
 ### Logs

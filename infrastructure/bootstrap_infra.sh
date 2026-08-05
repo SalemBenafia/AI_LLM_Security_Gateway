@@ -70,6 +70,7 @@ echo "    redis ready on 127.0.0.1:${REDIS_PORT} ($(redis-cli -p ${REDIS_PORT} p
 say "MinIO"
 if ! curl -sf "http://127.0.0.1:9000/minio/health/live" >/dev/null 2>&1; then
   MINIO_ROOT_USER="$MINIO_ROOT_USER" MINIO_ROOT_PASSWORD="$MINIO_ROOT_PASSWORD" \
+  MINIO_BROWSER_REDIRECT_URL="${MINIO_BROWSER_REDIRECT_URL:-}" \
   nohup "$BIN/minio" server "$DATA_ROOT/minio" \
     --address "127.0.0.1:9000" --console-address "127.0.0.1:${MINIO_CONSOLE_PORT}" \
     > "$LOGS/minio.log" 2>&1 &
