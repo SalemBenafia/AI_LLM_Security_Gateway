@@ -1,7 +1,21 @@
 import axios from "axios";
 import { z } from "zod";
 
-const BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+/**
+ * Empty by default, meaning **same-origin**: requests go to `/api/...` and are
+ * proxied to the backend by the Next.js rewrite in next.config.mjs.
+ *
+ * This is not a stylistic choice. Pointing the browser at the backend on a
+ * different port makes every call cross-origin, which makes the browser send a
+ * CORS preflight — and a preflight carries no cookies. Behind the instance's
+ * token-auth edge that unauthenticated OPTIONS is rejected with 401, the
+ * request never reaches the backend, and the user sees "Cannot reach the API
+ * server". Staying same-origin removes the preflight entirely.
+ *
+ * Set NEXT_PUBLIC_API_URL to an absolute URL only when the API is genuinely on
+ * another host and that host does not sit behind an auth edge.
+ */
+const BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 /**
  * Session lives in an HttpOnly cookie, so `withCredentials` is what carries it.
@@ -156,9 +170,15 @@ export const admin = {
     api.post("/admin/redteam/run", { prompts }).then((r) => r.data),
 };
 
-/** WebSocket URL for the live event stream (cookie auth travels with it). */
+/**
+ * WebSocket URL for the live event stream (cookie auth travels with it).
+ *
+ * Resolved against the page's own origin when BASE is empty — `new URL` needs
+ * an absolute base, and same-origin is the whole point of the default.
+ */
 export function eventsSocketUrl(): string {
-  const url = new URL(`${BASE}/api/admin/ws/events`);
+  const origin = BASE || (typeof window !== "undefined" ? window.location.origin : "");
+  const url = new URL(`${origin}/api/admin/ws/events`);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }

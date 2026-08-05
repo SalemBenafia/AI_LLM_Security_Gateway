@@ -168,31 +168,33 @@ Every service binds to `127.0.0.1`. Two ways to reach the UI from your own machi
 
 ### Option A — public URL through the instance's authed edge (no SSH needed)
 
-The frontend and backend are registered in `/etc/portal.yaml`, so Caddy fronts
-them on the instance's open ports and enforces token auth:
-
-| Service | External port | URL |
-|---|---|---|
-| Security console + chat | 10100 | `http://77.29.4.22:40404` |
-| Backend API + Swagger | 10200 | `http://77.29.4.22:40412/docs` |
-
-Visit **once** with the instance token appended — Caddy then sets an auth cookie
-for the host and every later request (including the API port, since cookies
-ignore port numbers) is authorised automatically:
+Open **one** URL. The frontend proxies `/api/*` to the backend on loopback, so
+the browser only ever talks to a single origin:
 
 ```
 http://77.29.4.22:40404/login?token=$OPEN_BUTTON_TOKEN
 ```
 
-Read the token with `echo $OPEN_BUTTON_TOKEN` on the instance, or take it from
-the Vast dashboard's Open button.
+The `?token=` is needed only on the first visit — Caddy then sets an auth cookie
+for the host and later requests are authorised automatically. Read the token
+with `echo $OPEN_BUTTON_TOKEN`, or take it from the Vast dashboard's Open button.
 
-Why two ports work together: they share a host, so the browser treats them as
-the same site — the session cookie flows and `SameSite=Lax` is satisfied. The
-backend's `CORS_ORIGINS` must list the frontend's public origin, and
-`NEXT_PUBLIC_API_URL` must point at the backend's public origin. Both are set in
-`.env`; changing the instance or its ports means rebuilding the frontend
-(`npm run build`) because `NEXT_PUBLIC_*` is inlined at build time.
+| | URL |
+|---|---|
+| Chat + Security console | `http://77.29.4.22:40404` |
+| Backend Swagger (optional) | `http://77.29.4.22:40412/docs` |
+
+**Why same-origin, and not a separate API port.** Pointing the browser at the
+backend on its own port makes every call cross-origin, so the browser sends a
+CORS preflight first. Preflights carry no cookies, so the token-auth edge answers
+that `OPTIONS` with 401, the real request is never sent, and the UI reports
+*"Cannot reach the API server"* — with nothing in the backend log, because the
+request never arrived. The Next.js rewrite in `next.config.mjs` removes the
+preflight by keeping everything on one origin. WebSockets proxy through it too,
+so the Live Monitor still gets real-time push.
+
+Leave `NEXT_PUBLIC_API_URL` **empty** for this. Set it only when the API is
+genuinely on another host that has no auth edge in front of it.
 
 ### Option B — SSH tunnel (nothing exposed publicly)
 
