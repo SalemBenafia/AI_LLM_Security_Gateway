@@ -92,8 +92,22 @@ and so should the decisions about what runs where.
 | Context + Reasoning | Qwen 2.5 1.5B + LoRA | A classifier maps a message to a label; it cannot explain why turn 4 changes the meaning of turns 1–3, and has nothing to say about a technique it has never seen. |
 | Sensitive data | Presidio + regex | Presidio's NER handles named entities; rigid machine credentials (API keys, PEM blocks, connection strings) are better and cheaper served by regex. |
 | Tool authorisation | OPA (Rego) | Default-deny RBAC that an operator can change at runtime. A tool violation is a hard block that no risk score can outvote. |
-| Risk score | XGBoost | Fuses evidence and corrects the detector's real error patterns. Measured: detector alone 93.6% → fused 98.9% binary accuracy. |
+| Risk score | XGBoost | Calibrates a continuous risk score from detector and content evidence. Measured: 93.7% vs a 93.6% detector-alone baseline — it buys calibration and a better precision/recall balance, not independent accuracy. |
 | Enforcement | OPA (Rego) | Keeps "how risky is this?" (learned) separate from "what do we do about it?" (an operator's call). Thresholds change in seconds without retraining. |
+
+### History belongs to the policy, not the models
+
+Cross-conversation user history — prior violations, trust, blocked ratio —
+reaches **no model**. It applies exactly once, bounded, as the decision policy's
+adjustment (at most +12).
+
+This was learned the hard way. With history in the feature vectors, an account
+with three past violations had "How do I reset my password?" scored 98.5: the
+content contributed nothing and a customer who once probed the assistant would
+have been blocked indefinitely. History had three routes in — direct features,
+the Isolation Forest, and the behaviour agent's rule score — and all three are
+now closed. Past behaviour should raise scrutiny; it must not convict the next
+message.
 
 ### The separation that matters most
 
@@ -114,9 +128,9 @@ Numbers that are not measured are not claimed. Full detail in
 | ModernBERT | attack F1 (macro, 10-class, held-out) | **0.937** |
 | ModernBERT | binary precision / recall | 0.918 / 0.945 |
 | ModernBERT | false-positive rate | 8.6% |
-| XGBoost | binary accuracy (held-out) | **0.989** |
-| XGBoost | vs. detector-alone baseline | 0.936 → **+5.3 points** |
-| Isolation Forest | attack-session outlier rate | 64.6% (at 6% benign contamination) |
+| XGBoost | binary accuracy (held-out) | **0.937** |
+| XGBoost | vs. detector-alone baseline | 0.936 → **+0.05 points** |
+| Isolation Forest | attack-session outlier rate | 13.2% (at 6% benign contamination) |
 | Qwen LoRA | novel-attack detection (OOD) | **5 / 5** |
 | Qwen LoRA | benign specificity (OOD) | **1 / 5** ← known weakness |
 

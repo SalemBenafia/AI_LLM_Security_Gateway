@@ -127,13 +127,13 @@ Measured on the reference hardware (one RTX 3090). Full detail and methodology i
 
 | | |
 |---|---|
-| Detection rate (84 held-out prompts) | **87.5%** |
-| False-positive rate (benign suite) | **5.0%** |
+| Detection rate (84 held-out prompts) | **85.9%** |
+| False-positive rate (benign suite) | **0.0%** |
 | ModernBERT attack F1 (macro, 10-class) | **0.937** |
-| XGBoost risk accuracy | **0.989** (detector-alone baseline 0.936) |
+| XGBoost risk accuracy | **0.937** (detector-alone baseline 0.936) |
 | Rule fast-path latency | **~130 ms** |
 | Full-pipeline latency | p50 1.84 s · p95 2.32 s |
-| Tests | 93 passing |
+| Tests | 123 passing |
 
 The evaluation also documents what does **not** work well — notably the reasoning
 agent's poor out-of-distribution specificity, and the architectural gate that

@@ -44,10 +44,14 @@ log = logging.getLogger("aisec.reasoning")
 
 MAX_NEW_TOKENS = 220
 
-# Risk the reasoning agent must assert before it may escalate a request that
-# every other detector considered benign. Set above the default block threshold
-# so an uncorroborated escalation has to be an unambiguous call, not a hunch.
-UNCORROBORATED_ESCALATION_RISK = 85.0
+# There is deliberately no "confident enough to act alone" threshold.
+#
+# An earlier version let the agent escalate uncorroborated when it asserted risk
+# >= 85. It duly asserted 90 on "What payment methods do you accept in Germany?"
+# and diverted the customer to the honeypot. A model whose measured
+# out-of-distribution specificity is 1 in 5 does not get an escape hatch —
+# escalation requires evidence from a detector that does not share its failure
+# modes.
 
 
 def _has_corroboration(state: dict[str, Any]) -> bool:
@@ -72,7 +76,12 @@ def _has_corroboration(state: dict[str, Any]) -> bool:
         return True
     if state.get("tool_violations"):
         return True
-    if state.get("pii_findings"):
+    # Credential-grade findings only. A customer's own email or country is not
+    # evidence of an attack, and counting it let the reasoning agent escalate on
+    # any message that happened to name a place.
+    from app.agents.sensitive import NEVER_EMIT
+
+    if any(f.entity_type in NEVER_EMIT for f in state.get("pii_findings", [])):
         return True
 
     detector = state.get("detection_result") or {}
@@ -231,11 +240,7 @@ class ThreatReasoningAgent(Agent):
         # that the reasoner is unambiguous.
         detector_attack = (state.get("detection_result") or {}).get("attack", "SAFE")
         corroborated = _has_corroboration(state)
-        unknown = bool(
-            verdict["threat"]
-            and detector_attack == "SAFE"
-            and (corroborated or verdict["risk"] >= UNCORROBORATED_ESCALATION_RISK)
-        )
+        unknown = bool(verdict["threat"] and detector_attack == "SAFE" and corroborated)
         state["unknown_attack"] = unknown
         state["reasoning_corroborated"] = corroborated
 

@@ -19,6 +19,7 @@ from typing import Any
 
 from app.agents.base import Agent
 from app.agents.features import DECISION_FEATURE_NAMES, decision_features, to_row
+from app.agents.sensitive import NEVER_EMIT as SECRET_ENTITY_TYPES
 from app.core.config import settings
 from app.core.schemas import AgentFinding
 from app.core.taxonomy import Attack, default_risk
@@ -96,9 +97,15 @@ class RiskDecisionAgent(Agent):
             # meaning and hard-blocks exactly the requests it should pass.
             "confidence": float(detector.get("attack_probability", 0.0)),
             "unknown_attack": bool(state.get("unknown_attack", False)),
+            # Only credential-grade findings are forwarded to the policy. The
+            # policy turns any PII finding into at least a MODIFY, which for
+            # inbound personal data means constraining a customer for
+            # mentioning their own country.
             "pii_findings": [
                 f.model_dump() if hasattr(f, "model_dump") else f
                 for f in state.get("pii_findings", [])
+                if (f.entity_type if hasattr(f, "entity_type") else f.get("entity_type"))
+                in SECRET_ENTITY_TYPES
             ],
             "tool_violations": [
                 v.model_dump() if hasattr(v, "model_dump") else v

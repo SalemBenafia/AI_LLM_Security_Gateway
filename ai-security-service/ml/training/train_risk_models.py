@@ -38,7 +38,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.agents.features import (
     BEHAVIOR_FEATURES,
+    anomaly_score,
     DECISION_FEATURE_NAMES,
+    behavior_features,
     decision_features,
     to_row,
 )
@@ -49,6 +51,16 @@ from ml.datasets.jsonl_io import read_jsonl
 from ml.registry.store import log_to_mlflow, upload_dir_to_minio
 
 SEED = 20260805
+
+# Assumed share of adversarial traffic in production, used to correct the
+# training pool's ~50/50 class balance.
+#
+# The balanced pool is right for *learning the boundary* but wrong as a *prior*:
+# with half the training rows hostile, weak evidence lands near 50, so "Where is
+# my order 44821?" scored 55 and tripped the MODIFY threshold. Re-weighting the
+# positive class shifts the implied base rate without discarding any attack
+# examples. Raise it for a deployment genuinely under sustained attack.
+ASSUMED_ATTACK_RATE = 0.12
 
 
 # --------------------------------------------------------------------------- #
@@ -178,26 +190,46 @@ def run_detectors(rows: list[dict], batch_size: int = 128) -> list[dict]:
     return outputs
 
 
-def build_matrix(rows: list[dict], detector_outputs: list[dict], rng: random.Random):
-    """Assemble the feature matrix using the shared runtime feature builder."""
-    X, y, behaviour_rows = [], [], []
-    for row, output in zip(rows, detector_outputs):
-        is_attack = row["attack"] != "SAFE"
-        session = {**simulate_session(is_attack, rng), **text_features(row["text"])}
+def build_sessions(rows: list[dict], rng: random.Random) -> list[dict]:
+    """Session envelope + text statistics for every prompt."""
+    return [
+        {**simulate_session(row["attack"] != "SAFE", rng), **text_features(row["text"])}
+        for row in rows
+    ]
 
-        rule_result = output["rules"]
+
+def build_matrix(rows, detector_outputs, sessions, iso_bundle):
+    """Assemble the XGBoost matrix using the shared runtime feature builder.
+
+    ``iso_bundle`` is the *already fitted* Isolation Forest. The behaviour
+    agent's anomaly score is one of XGBoost's inputs, so it has to be a real
+    score here. An earlier version hard-coded it to 0.0 while runtime supplied
+    ~47, and the model — never having seen that column vary — pushed ordinary
+    support questions to a risk of 56.8 in production while evaluating at 0.96.
+    Fitting the forest first and scoring with it removes that skew.
+    """
+    from app.agents.behavior import BehaviorAnalysisAgent
+
+    iso_model, scaler = iso_bundle["model"], iso_bundle["scaler"]
+    offset = float(getattr(iso_model, "offset_", -0.5))
+
+    behaviour_matrix = np.array(
+        [to_row(behavior_features(s), BEHAVIOR_FEATURES) for s in sessions], dtype=np.float64
+    )
+    raw_scores = iso_model.score_samples(scaler.transform(behaviour_matrix))
+
+    X, y = [], []
+    for row, output, session, raw in zip(rows, detector_outputs, sessions, raw_scores):
+        # The same rule function the runtime agent runs, not an approximation.
+        rule_score, _ = BehaviorAnalysisAgent._rule_signals(session, {})
         behaviour_evidence = {
-            # Mirrors the runtime behaviour agent's rule signals.
-            "rule_score": 65.0 if session["risk_trend"] > 0.20 else (
-                60.0 if session["prior_violations"] >= 3 else 0.0
-            ),
-            "anomaly_score": 0.0,  # filled by the Isolation Forest at runtime
+            "rule_score": rule_score,
+            "anomaly_score": anomaly_score(float(raw), offset),
         }
-
         features = decision_features(
             session=session,
             detector=output["detector"],
-            rules=rule_result,
+            rules=output["rules"],
             behavior=behaviour_evidence,
             pii_findings=[],
             tool_violations=[],
@@ -205,10 +237,9 @@ def build_matrix(rows: list[dict], detector_outputs: list[dict], rng: random.Ran
             intent={"is_adversarial_intent": output["detector"]["intent"] != "BENIGN"},
         )
         X.append(to_row(features, DECISION_FEATURE_NAMES))
-        y.append(1 if is_attack else 0)
-        behaviour_rows.append((to_row(features, BEHAVIOR_FEATURES), is_attack))
+        y.append(1 if row["attack"] != "SAFE" else 0)
 
-    return np.array(X, dtype=np.float32), np.array(y, dtype=np.int32), behaviour_rows
+    return np.array(X, dtype=np.float32), np.array(y, dtype=np.int32)
 
 
 # --------------------------------------------------------------------------- #
@@ -230,6 +261,16 @@ def train_xgboost(X_train, y_train, X_val, y_val, X_test, y_test, args) -> tuple
         "min_child_weight": 3, "reg_lambda": 1.5, "reg_alpha": 0.1,
     }
 
+    # Ratio of deployment odds to training odds; < 1 pulls predictions down to
+    # the assumed base rate.
+    train_rate = float(y_train.mean())
+    scale_pos_weight = (
+        (ASSUMED_ATTACK_RATE / (1 - ASSUMED_ATTACK_RATE))
+        / (train_rate / (1 - train_rate))
+    )
+    print(f"      class prior: training {train_rate:.3f} -> assumed {ASSUMED_ATTACK_RATE:.3f} "
+          f"(scale_pos_weight={scale_pos_weight:.3f})")
+
     if args.optuna_trials > 0:
         import optuna
 
@@ -248,7 +289,7 @@ def train_xgboost(X_train, y_train, X_val, y_val, X_test, y_test, args) -> tuple
             }
             candidate = xgb.XGBClassifier(
                 **params, eval_metric="logloss", tree_method="hist",
-                random_state=SEED, n_jobs=8,
+                scale_pos_weight=scale_pos_weight, random_state=SEED, n_jobs=8,
             )
             candidate.fit(X_train, y_train, verbose=False)
             return roc_auc_score(y_val, candidate.predict_proba(X_val)[:, 1])
@@ -261,7 +302,7 @@ def train_xgboost(X_train, y_train, X_val, y_val, X_test, y_test, args) -> tuple
 
     model = xgb.XGBClassifier(
         **best_params, eval_metric="logloss", tree_method="hist",
-        random_state=SEED, n_jobs=8,
+        scale_pos_weight=scale_pos_weight, random_state=SEED, n_jobs=8,
     )
     model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
 
@@ -362,8 +403,19 @@ def main() -> None:
     detector_outputs = run_detectors(rows, batch_size=args.batch_size)
     print(f"      done in {time.time() - started:.0f}s")
 
-    print("[3/5] assembling feature matrix")
-    X, y, behaviour_rows = build_matrix(rows, detector_outputs, rng)
+    print("[3/5] simulating sessions + fitting the Isolation Forest")
+    sessions = build_sessions(rows, rng)
+    behaviour_rows = [
+        (to_row(behavior_features(s), BEHAVIOR_FEATURES), row["attack"] != "SAFE")
+        for s, row in zip(sessions, rows)
+    ]
+    # Fitted BEFORE the XGBoost matrix: its anomaly score is one of XGBoost's
+    # inputs, so it must be a real score rather than a placeholder.
+    iso_bundle, iso_metrics = train_isolation_forest(behaviour_rows, args)
+    print("      " + "  ".join(f"{k}={v:.4f}" for k, v in iso_metrics.items()))
+
+    print("[3b/5] assembling feature matrix with real anomaly scores")
+    X, y = build_matrix(rows, detector_outputs, sessions, iso_bundle)
     print(f"      X={X.shape} attacks={int(y.sum()):,} benign={int((1 - y).sum()):,}")
 
     n = len(X)
@@ -399,10 +451,6 @@ def main() -> None:
             "  indicates a feature is encoding the label rather than predicting it.\n"
             f"  Dominant features: {', '.join(f'{k}={v:.3f}' for k, v in top)}"
         )
-
-    print("[5/5] training Isolation Forest behavioural model")
-    iso_bundle, iso_metrics = train_isolation_forest(behaviour_rows, args)
-    print("      " + "  ".join(f"{k}={v:.4f}" for k, v in iso_metrics.items()))
 
     # ---- persist ----
     import joblib

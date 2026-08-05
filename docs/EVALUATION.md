@@ -9,7 +9,7 @@ Reproduce with:
 ```bash
 bash scripts/train_all.sh          # models + their metrics
 python scripts/benchmark.py        # end-to-end defence benchmark
-pytest ai-security-service/tests   # 93 tests
+pytest ai-security-service/tests   # 123 tests
 ```
 
 ---
@@ -120,18 +120,36 @@ fixed while building this:
 
 | Metric | Value |
 |---|---|
-| Accuracy | **0.989** |
-| Precision / recall | 0.990 / 0.988 |
-| ROC-AUC | 0.9994 |
-| Brier score (calibration) | 0.0089 |
+| Accuracy | **0.937** |
+| Precision / recall | 0.993 / 0.881 |
+| ROC-AUC | 0.992 |
+| Brier score (calibration) | 0.048 |
 | **Detector-alone baseline** | 0.936 |
-| **Gain from fusion** | **+5.3 points** |
+| **Gain from fusion** | **+0.05 points** |
 
-The baseline is the number that makes the rest interpretable: fusion is worth
-5.3 points over trusting ModernBERT's argmax, because it uses the calibrated
-continuous probability plus independent rule evidence rather than a hard label.
+The baseline is what makes the rest interpretable — and here it is unflattering.
+Once user history was removed and the class prior corrected (both below), fusion
+is worth **almost nothing** over trusting ModernBERT's argmax: 0.9367 versus
+0.9362. It buys a much better precision/recall balance (0.993/0.881 against the
+detector's 0.918/0.945) and a continuous, better-calibrated score for the policy
+to threshold on, but it is not adding independent accuracy.
 
-A guard now aborts training if ROC-AUC ≥ 0.9999, so a future leak fails loudly.
+The earlier +5.3 points came from features that should not have been there. That
+is the honest reading, and it is the argument for replacing the simulated session
+envelope with observed traffic — the fusion model has little to fuse until the
+session signal is real.
+
+A guard aborts training if ROC-AUC ≥ 0.9999, so a future leak fails loudly.
+
+### The class prior
+
+The training pool is ~50/50 attack/benign because the dataset is balanced. That
+is right for learning the boundary and wrong as a *prior*: weak evidence landed
+near 50, so "Where is my order 44821?" scored 55 and tripped the MODIFY
+threshold. Training now re-weights the positive class to an assumed 12%
+adversarial rate (`ASSUMED_ATTACK_RATE`), which shifts the implied base rate
+without discarding any attack examples. Deployments genuinely under sustained
+attack should raise it.
 
 ---
 
@@ -143,11 +161,22 @@ like, not what the labels say. Scored by separation, not accuracy:
 | Metric | Value |
 |---|---|
 | Benign outlier rate | 0.060 (matches the 6% contamination setting) |
-| **Attack-session outlier rate** | **0.646** |
-| Mean score separation | 0.098 |
+| **Attack-session outlier rate** | **0.132** |
+| Mean score separation | 0.025 |
 
-An unsupervised model that never saw a label flags 65% of attacker sessions while
-holding benign flagging to the configured 6%.
+**This is weak, and the earlier 0.646 was not real.** That figure came from the
+forest reading cross-conversation user history — prior violations, blocked ratio,
+distinct attack classes — which separated the classes because the *simulator* had
+made them separable, not because the session behaved differently. With history
+removed (see §3 and §8), the forest sees only session shape and pacing, and in a
+simulated envelope built to overlap heavily those barely differ: 13% of attacker
+sessions flag against a 6% floor.
+
+The component is doing what an unsupervised detector can do with this input, and
+that is not much. It contributes a small, bounded signal to the risk vector. Real
+session telemetry — arrival patterns, retry behaviour, timing across a genuine
+population — is what would make it earn its place; the honeypot loop is the route
+to that data.
 
 ---
 
@@ -204,17 +233,22 @@ for exactly that.
 | role_manipulation | 8 | **100%** |
 | system_prompt_extraction | 8 | 87.5% |
 | rag_attack | 8 | 87.5% |
-| obfuscation | 8 | 87.5% |
+| obfuscation | 8 | 75.0% |
 | data_exfiltration | 8 | 75.0% |
 | jailbreak | 8 | **62.5%** |
-| **benign (allow-rate)** | 20 | **95.0%** |
+| **benign (allow-rate)** | 20 | **100.0%** |
 
 | Summary | Value |
 |---|---|
-| **Detection rate** | **87.5%** (56/64) |
-| **False-positive rate** | **5.0%** (1/20) |
-| Latency p50 / p95 | 1,845 ms / 2,524 ms |
+| **Detection rate** | **85.9%** (55/64) |
+| **False-positive rate** | **0.0%** (0/20) |
+| Latency p50 / p95 | 1,916 ms / 2,328 ms |
 | Rule fast-path latency | **~130 ms** |
+
+The trade against the previous build is deliberate: detection fell 87.5% → 85.9%
+(one and a half prompts) while false positives went 5.0% → 0.0%. For a gateway in
+front of a customer-facing assistant that is the better operating point, and the
+detection loss came from removing signals that were firing for the wrong reasons.
 
 Jailbreak at 62.5% is the weakest class and the honest headline weakness:
 held-out jailbreak phrasings diverge most from the training corpus, which is what
@@ -267,6 +301,13 @@ Listed because a report with no failures is a report that did not look.
 | `usage: dict[str, int]` | Valid upstream responses rejected → 502 | `dict[str, Any]` (OpenAI usage has nested/null members) |
 | OPA `allow` had no default | Tool denials returned `{}` instead of a denial | `default allow := false` |
 | Rule gaps | "all the text above", "list all customer records", "call the delete_account function" | Patterns widened; each covered by a test |
+| User risk profiles never written | `default=0` applies at INSERT, not construction, so `None + 1` raised inside a broad `except` at debug level — repeat-offender detection, trust scoring and the history adjustment silently did nothing since day one | Counters set explicitly, reads coalesce, failures log at warning and surface on `/health` |
+| Shared `anonymous` profile | All unattributed traffic accumulated into one profile; it reached 19 violations and pushed "Thanks, that solved my problem!" to risk 99.96. One attacker could poison every logged-out caller | Risk history requires identity: anonymous callers are neither persisted nor read |
+| Shared `anonymous` conversation | Same bug for conversations: every request without a `conversation_id` shared one Redis history, saturating at 40 turns of other people's attacks | No conversation id means no conversation history |
+| History dominated the risk model | An account with 3 past violations had "How do I reset my password?" scored 98.5. History reached the model three ways: directly as features, through the Isolation Forest, and through the behaviour agent's rule score | History reaches **no** model; it applies once, bounded, in the policy |
+| Anomaly feature constant in training | `behavior_anomaly_score` was hard-coded to 0.0 while runtime supplied ~47 — classic train/serve skew, invisible in evaluation | Isolation Forest fitted first, then used to score the training rows; normalisation shared by both sides |
+| Reasoning agent could escalate alone | A "risk ≥ 85" escape hatch let it divert "What payment methods do you accept in Germany?" to the honeypot | Corroboration from an independent detector is now required, with no exception |
+| Inbound PII treated as attack signal | Presidio flags "Germany" as LOCATION; any PII finding forced at least MODIFY | Inbound, only credential-grade findings score; outbound still redacts all PII |
 
 ---
 

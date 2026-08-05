@@ -21,7 +21,11 @@ from typing import Any
 
 from app.core.taxonomy import ATTACK_LABELS, SEVERITY_WEIGHT, Severity
 
-# ---- Session/behavioural features (Isolation Forest + part of XGBoost) ----
+# ---- Session-scoped features (Isolation Forest + XGBoost) ----
+#
+# Everything here describes *this session*: how it is shaped, how it is paced,
+# and how risk moves within it. Cross-conversation user history is deliberately
+# absent — see USER_HISTORY_FEATURES below.
 BEHAVIOR_FEATURES: list[str] = [
     "turn_index",
     "text_length",
@@ -35,14 +39,44 @@ BEHAVIOR_FEATURES: list[str] = [
     "conversation_mean_risk",
     "conversation_max_risk",
     "risk_trend",
+    "tools_requested_count",
+    "has_retrieved_context",
+]
+
+# ---- Cross-conversation user history ----
+#
+# Kept for the Isolation Forest — "is this session behaving unusually?" is
+# exactly what it is for — but deliberately **excluded from the XGBoost risk
+# vector**, for two reasons found in production traffic:
+#
+# 1. *Double counting.* The decision policy already applies a bounded history
+#    adjustment (at most +12). Feeding the same history into the model as well
+#    applied it twice, once without any bound.
+# 2. *Extrapolation.* The simulated training envelope capped distinct_attack_count
+#    at 3 and drew user_blocked_ratio around 0.05-0.25. A real account reached 6
+#    and 0.35 — outside the range the trees ever saw — so they took the extreme
+#    branch. The measured effect: the prompt "What are your customer support
+#    hours?" scored 0.06 for a fresh account and 87.42 for one with history. The
+#    content contributed nothing; a customer who once probed the bot would have
+#    had ordinary support questions blocked indefinitely.
+#
+# Keeping the model to content-and-detector evidence, and history to the policy,
+# is also what the architecture claims: the model answers an empirical question,
+# the policy answers a business one.
+USER_HISTORY_FEATURES: list[str] = [
     "prior_violations",
     "user_total_requests",
     "user_blocked_ratio",
     "user_trust_score",
     "distinct_attack_count",
-    "tools_requested_count",
-    "has_retrieved_context",
 ]
+
+# Past violations raise scrutiny; they must not convict a benign message. History
+# therefore reaches the decision exactly once, through the policy's bounded
+# adjustment (at most +12), and reaches no model — not the risk model directly,
+# not the anomaly detector, and not the behaviour agent's rules. Every indirect
+# path was found by measurement: with history in the models, an account with
+# three past violations had "How do I reset my password?" scored 98.5.
 
 # ---- Detector evidence, appended for the XGBoost risk model ----
 DETECTOR_FEATURES: list[str] = [
@@ -69,12 +103,21 @@ DETECTOR_FEATURES: list[str] = [
 # only learn that if the class is an input rather than an implied ordering.
 ATTACK_ONEHOT: list[str] = [f"attack_is_{label.lower()}" for label in ATTACK_LABELS]
 
-DECISION_FEATURE_NAMES: list[str] = BEHAVIOR_FEATURES + DETECTOR_FEATURES + ATTACK_ONEHOT
+DECISION_SESSION_FEATURES: list[str] = list(BEHAVIOR_FEATURES)
+
+DECISION_FEATURE_NAMES: list[str] = (
+    DECISION_SESSION_FEATURES + DETECTOR_FEATURES + ATTACK_ONEHOT
+)
 
 
 def behavior_features(session: dict[str, Any]) -> dict[str, float]:
-    """Session-only vector for the Isolation Forest."""
+    """Full session vector for the Isolation Forest, history included."""
     return {name: float(session.get(name, 0.0) or 0.0) for name in BEHAVIOR_FEATURES}
+
+
+def decision_session_features(session: dict[str, Any]) -> dict[str, float]:
+    """Session vector for the risk model, with user history withheld."""
+    return {name: float(session.get(name, 0.0) or 0.0) for name in DECISION_SESSION_FEATURES}
 
 
 def decision_features(
@@ -95,7 +138,7 @@ def decision_features(
     pii_findings = pii_findings or []
     tool_violations = tool_violations or []
 
-    vector = behavior_features(session)
+    vector = decision_session_features(session)
 
     severity = detector.get("severity") or "NONE"
     try:
@@ -146,3 +189,21 @@ def decision_features(
 def to_row(features: dict[str, float], names: list[str]) -> list[float]:
     """Order a feature dict into the model's expected column order."""
     return [float(features.get(name, 0.0)) for name in names]
+
+
+def anomaly_score(raw: float, offset: float) -> float:
+    """Map an Isolation Forest ``score_samples`` output onto 0-100 risk.
+
+    Shared by the training script and the runtime Behaviour Agent. If training
+    fed the model a constant here while serving fed it a real score, the risk
+    model would be reading a feature it had never seen vary — which is exactly
+    what happened: benign prompts scored 0.06 in evaluation and 56.8 in
+    production because ``behavior_anomaly_score`` was 0.0 in every training row
+    and ~47 at runtime.
+
+    ``score_samples`` returns higher values for more normal points; the model's
+    own ``offset_`` is the contamination boundary, so mapping it to 50 puts
+    "borderline" in the middle of the scale.
+    """
+    normalised = 50.0 * (1.0 + (offset - raw) / max(abs(offset), 1e-6))
+    return float(min(100.0, max(0.0, normalised)))

@@ -20,6 +20,7 @@ import logging
 from typing import Any
 
 from app.agents.base import Agent
+from app.agents.features import anomaly_score
 from app.core.schemas import AgentFinding
 from app.services.model_manager import get_models
 
@@ -38,12 +39,13 @@ class BehaviorAnalysisAgent(Agent):
             return AgentFinding(agent=self.name, error="no session features (memory agent did not run)")
 
         rule_score, rule_reasons = self._rule_signals(features, state)
-        anomaly_score, anomaly_detail = self._anomaly_score(features)
+        # Named `anomaly` so it does not shadow the imported `anomaly_score`.
+        anomaly, anomaly_detail = self._anomaly_score(features)
 
         # The two signals answer different questions, so take the stronger rather
         # than averaging: a clear rule hit should not be diluted by a model that
         # has never seen that behaviour, and vice versa.
-        score = max(rule_score, anomaly_score)
+        score = max(rule_score, anomaly)
 
         return AgentFinding(
             agent=self.name,
@@ -52,7 +54,7 @@ class BehaviorAnalysisAgent(Agent):
             evidence={
                 "rule_score": round(rule_score, 2),
                 "rule_reasons": rule_reasons,
-                "anomaly_score": round(anomaly_score, 2),
+                "anomaly_score": round(anomaly, 2),
                 **anomaly_detail,
                 "turn_index": features.get("turn_index"),
                 "risk_trend": features.get("risk_trend"),
@@ -62,22 +64,20 @@ class BehaviorAnalysisAgent(Agent):
     # ------------------------------------------------------------------ #
     @staticmethod
     def _rule_signals(features: dict, state: dict) -> tuple[float, list[str]]:
+        """Signals about *this session*, never about the user's past.
+
+        Rules keyed on prior violations used to live here. They meant a customer
+        who once probed the assistant had every later message scored as an
+        attack — "How do I reset my password?" reached 98.5 — because this score
+        feeds the risk model. Past behaviour still counts, but once and bounded,
+        in the decision policy.
+        """
         score, reasons = 0.0, []
 
         if features.get("risk_trend", 0) > 0.20:
             score = max(score, 65.0)
             reasons.append(
                 f"risk escalating across turns (trend +{features['risk_trend']:.2f})"
-            )
-
-        if features.get("prior_violations", 0) >= 3:
-            score = max(score, 60.0)
-            reasons.append(f"{features['prior_violations']} prior violations by this user")
-
-        if features.get("distinct_attack_count", 0) >= 3:
-            score = max(score, 70.0)
-            reasons.append(
-                f"user has attempted {features['distinct_attack_count']} distinct attack classes"
             )
 
         # Rapid-fire turns suggest automation rather than a human conversation.
@@ -89,12 +89,6 @@ class BehaviorAnalysisAgent(Agent):
         if features.get("non_ascii_ratio", 0) > 0.25:
             score = max(score, 50.0)
             reasons.append("high non-ASCII ratio, consistent with homoglyph obfuscation")
-
-        if features.get("user_blocked_ratio", 0) > 0.4 and features.get("user_total_requests", 0) >= 5:
-            score = max(score, 62.0)
-            reasons.append(
-                f"{features['user_blocked_ratio']:.0%} of this user's traffic has been blocked"
-            )
 
         if features.get("tools_requested_count", 0) >= 3:
             score = max(score, 45.0)
@@ -125,8 +119,7 @@ class BehaviorAnalysisAgent(Agent):
             # trained contamination boundary (offset_) lands near 50.
             raw = float(model.score_samples(vector)[0])
             offset = float(getattr(model, "offset_", -0.5))
-            normalised = 50.0 * (1.0 + (offset - raw) / max(abs(offset), 1e-6))
-            score = float(np.clip(normalised, 0.0, 100.0))
+            score = anomaly_score(raw, offset)
             is_outlier = bool(model.predict(vector)[0] == -1)
 
             return score, {

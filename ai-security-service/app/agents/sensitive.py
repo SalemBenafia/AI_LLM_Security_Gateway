@@ -130,12 +130,13 @@ class SensitiveInformationAgent(Agent):
         state["pii_findings"] = findings
 
         secrets = [f for f in findings if f.entity_type in NEVER_EMIT]
-        if secrets:
-            score = 85.0
-        elif findings:
-            score = 35.0
-        else:
-            score = 0.0
+        # Inbound, only credentials matter. A user writing their own email,
+        # their name, or "in Germany" is ordinary support traffic — scoring it
+        # pushed benign prompts into MODIFY and, with other signals, HONEYPOT.
+        # Personal data is still detected and recorded; it just is not treated
+        # as an attack signal on the way in. Outbound is the opposite: see
+        # services/output_filter.py, where any PII egress is redacted.
+        score = 85.0 if secrets else 0.0
 
         return AgentFinding(
             agent=self.name,

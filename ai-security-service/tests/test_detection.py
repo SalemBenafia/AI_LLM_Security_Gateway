@@ -162,9 +162,49 @@ def test_feature_names_have_no_duplicates():
     assert len(BEHAVIOR_FEATURES) == len(set(BEHAVIOR_FEATURES))
 
 
-def test_behavior_features_are_a_subset_of_decision_features():
-    """The Isolation Forest vector must remain a prefix of the XGBoost vector."""
-    assert DECISION_FEATURE_NAMES[: len(BEHAVIOR_FEATURES)] == BEHAVIOR_FEATURES
+def test_user_history_is_withheld_from_the_risk_model():
+    """Cross-conversation history must not reach XGBoost.
+
+    It is already applied by the decision policy as a bounded adjustment, so
+    feeding it to the model too counted it twice and without a bound. Measured
+    consequence: "What are your customer support hours?" scored 0.06 for a fresh
+    account and 87.42 for one with history — the content contributed nothing.
+    The Isolation Forest keeps these features; judging session behaviour is what
+    it is for.
+    """
+    from app.agents.features import USER_HISTORY_FEATURES
+
+    # It must reach *no* model: not the risk model, not the anomaly detector.
+    # Every indirect path was found by measurement, the last one via the
+    # behaviour agent's rule score, which is itself an XGBoost input.
+    for name, vector in (
+        ("risk model", DECISION_FEATURE_NAMES),
+        ("anomaly detector", BEHAVIOR_FEATURES),
+    ):
+        leaked = set(USER_HISTORY_FEATURES) & set(vector)
+        assert not leaked, f"user history leaked into the {name}: {sorted(leaked)}"
+
+
+def test_behaviour_rules_judge_the_session_not_the_users_record():
+    """Past violations must not make the current message look like an attack."""
+    from app.agents.behavior import BehaviorAnalysisAgent
+
+    heavy_history = {
+        "prior_violations": 9, "distinct_attack_count": 8,
+        "user_blocked_ratio": 0.9, "user_total_requests": 200,
+        "user_trust_score": 0.0,
+        # ... but nothing unusual about this session
+        "risk_trend": 0.0, "turn_index": 1, "seconds_since_last_turn": 30.0,
+        "non_ascii_ratio": 0.0, "tools_requested_count": 0,
+    }
+    score, reasons = BehaviorAnalysisAgent._rule_signals(heavy_history, {})
+    assert score == 0.0, f"history alone produced a behaviour score: {reasons}"
+
+
+def test_decision_features_keep_conversation_scoped_signals():
+    """Escalation within *this* conversation is legitimate model input."""
+    for name in ("risk_trend", "conversation_mean_risk", "conversation_max_risk", "turn_index"):
+        assert name in DECISION_FEATURE_NAMES, f"{name} should still reach the risk model"
 
 
 def test_decision_features_are_complete_and_ordered():

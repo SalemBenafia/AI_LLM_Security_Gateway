@@ -104,7 +104,17 @@ class MemoryAgent(Agent):
 
     # ------------------------------------------------------------------ #
     def _load_conversation(self, conversation_id: str) -> list[dict]:
-        if self.redis is None:
+        """Turn history for this conversation, or nothing when there isn't one.
+
+        A request with no conversation id has no conversation to reconstruct.
+        Bucketing those under a shared key merged every unrelated single-turn
+        request into one 40-turn history: a benign prompt then arrived carrying
+        `turn_index=40`, `conversation_max_risk=99.96` and `risk_trend=0.64`
+        inherited from other callers' attacks, and the risk model — trained on
+        turn indices of 0-5 — scored it 0.86. Same failure as the shared user
+        profile: unattributed state cannot be pooled.
+        """
+        if self.redis is None or not conversation_id or conversation_id == ANONYMOUS:
             return []
         try:
             raw = self.redis.lrange(f"conv:{conversation_id}:turns", 0, MAX_TURNS_TRACKED)
@@ -232,17 +242,23 @@ class MemoryAgent(Agent):
             "risk_score": float(getattr(verdict, "risk_score", 0.0)),
         }
 
-        if self.redis is not None:
+        # Only a real conversation is worth remembering; see _load_conversation.
+        if self.redis is not None and conversation_id and conversation_id != ANONYMOUS:
             try:
                 pipe = self.redis.pipeline()
                 key = f"conv:{conversation_id}:turns"
                 pipe.rpush(key, json.dumps(entry))
                 pipe.ltrim(key, -MAX_TURNS_TRACKED, -1)
                 pipe.expire(key, CONVERSATION_TTL)
-                pipe.delete(f"user:{user_ref}:profile")  # force refresh from DB
                 pipe.execute()
             except Exception as exc:  # noqa: BLE001
                 log.debug("turn record failed: %s", exc)
+
+        if self.redis is not None and user_ref and user_ref != ANONYMOUS:
+            try:
+                self.redis.delete(f"user:{user_ref}:profile")  # force refresh from DB
+            except Exception:  # noqa: BLE001
+                pass
 
         self._update_profile(user_ref, entry)
 
