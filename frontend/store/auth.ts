@@ -1,7 +1,7 @@
 "use client";
 
-import { create } from "zustand";
 import type { User } from "@/lib/api";
+import { create } from "zustand";
 
 /**
  * Zustand holds only UI-local session state. The authoritative session is the

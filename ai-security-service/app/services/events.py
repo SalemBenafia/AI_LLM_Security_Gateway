@@ -12,7 +12,6 @@ health endpoint so a silently-dropping logger cannot masquerade as a quiet syste
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from collections import deque
 from datetime import datetime, timezone

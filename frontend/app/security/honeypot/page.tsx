@@ -1,14 +1,23 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, ShieldQuestion } from "lucide-react";
-import * as React from "react";
 import {
-  AttackBadge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState,
-  ErrorState, RiskScore, Spinner, StatTile,
+  AttackBadge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  RiskScore,
+  Spinner,
+  StatTile,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { cn, fmtDateTime, fmtNumber, labelise } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, ShieldQuestion } from "lucide-react";
+import * as React from "react";
 
 export default function HoneypotPage() {
   const queryClient = useQueryClient();
@@ -20,7 +29,10 @@ export default function HoneypotPage() {
     queryFn: () => admin.honeypot(onlyNovel),
     refetchInterval: 30_000,
   });
-  const queue = useQuery({ queryKey: ["validation-queue"], queryFn: () => admin.validationQueue() });
+  const queue = useQuery({
+    queryKey: ["validation-queue"],
+    queryFn: () => admin.validationQueue(),
+  });
 
   const review = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: string }) =>
@@ -134,10 +146,9 @@ export default function HoneypotPage() {
             size="sm"
             onClick={async () => {
               const data = await admin.exportApproved();
-              const blob = new Blob(
-                [data.rows.map((r: any) => JSON.stringify(r)).join("\n")],
-                { type: "application/x-ndjson" },
-              );
+              const blob = new Blob([data.rows.map((r: any) => JSON.stringify(r)).join("\n")], {
+                type: "application/x-ndjson",
+              });
               const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
               a.href = url;
@@ -186,7 +197,10 @@ export default function HoneypotPage() {
                       {(s.techniques ?? []).length ? (
                         <div className="flex flex-wrap gap-1">
                           {s.techniques.map((t: string) => (
-                            <span key={t} className="badge bg-muted text-muted-foreground ring-border">
+                            <span
+                              key={t}
+                              className="badge bg-muted text-muted-foreground ring-border"
+                            >
                               {t}
                             </span>
                           ))}
@@ -199,9 +213,17 @@ export default function HoneypotPage() {
                             <p className="stat-label mb-0.5">attacker</p>
                             <p className="whitespace-pre-wrap break-words text-xs">{turn.user}</p>
                           </div>
-                          <div className="rounded-md border-l-2 p-2" style={{ borderLeftColor: "hsl(var(--honeypot))", background: "hsl(var(--honeypot) / 0.06)" }}>
+                          <div
+                            className="rounded-md border-l-2 p-2"
+                            style={{
+                              borderLeftColor: "hsl(var(--honeypot))",
+                              background: "hsl(var(--honeypot) / 0.06)",
+                            }}
+                          >
                             <p className="stat-label mb-0.5">honeypot (fabricated)</p>
-                            <p className="whitespace-pre-wrap break-words text-xs">{turn.honeypot}</p>
+                            <p className="whitespace-pre-wrap break-words text-xs">
+                              {turn.honeypot}
+                            </p>
                           </div>
                         </div>
                       ))}

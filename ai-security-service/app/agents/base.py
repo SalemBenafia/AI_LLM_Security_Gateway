@@ -35,7 +35,7 @@ class Agent(ABC):
         started = time.perf_counter()
         try:
             finding = self._analyze(state)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("agent %s failed", self.name)
             finding = AgentFinding(agent=self.name, error=f"{type(exc).__name__}: {exc}"[:300])
         finding.agent = self.name

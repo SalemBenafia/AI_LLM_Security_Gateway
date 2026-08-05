@@ -13,7 +13,6 @@ from app.agents.sensitive import NEVER_EMIT, detect
 from app.services.honeypot import FAKE_SECRETS, get_honeypot
 from app.services.output_filter import detect_leak_signals, filter_response
 
-
 # --------------------------------------------------------------------------- #
 # secret detection
 # --------------------------------------------------------------------------- #

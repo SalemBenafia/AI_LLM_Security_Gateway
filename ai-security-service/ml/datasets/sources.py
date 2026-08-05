@@ -20,7 +20,7 @@ import io
 import random
 import re
 import warnings
-from typing import Callable
+from collections.abc import Callable
 
 import requests
 

@@ -36,7 +36,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.agents.features import BEHAVIOR_FEATURES, DECISION_FEATURE_NAMES, decision_features, to_row
+from app.agents.features import (
+    BEHAVIOR_FEATURES,
+    DECISION_FEATURE_NAMES,
+    decision_features,
+    to_row,
+)
 from app.core.config import settings
 from app.core.taxonomy import ID2ATTACK, ID2INTENT, ID2SEVERITY
 from app.rules.engine import get_rule_engine
@@ -210,8 +215,13 @@ def build_matrix(rows: list[dict], detector_outputs: list[dict], rng: random.Ran
 def train_xgboost(X_train, y_train, X_val, y_val, X_test, y_test, args) -> tuple:
     import xgboost as xgb
     from sklearn.metrics import (
-        accuracy_score, average_precision_score, brier_score_loss,
-        f1_score, precision_score, recall_score, roc_auc_score,
+        accuracy_score,
+        average_precision_score,
+        brier_score_loss,
+        f1_score,
+        precision_score,
+        recall_score,
+        roc_auc_score,
     )
 
     best_params = {
@@ -316,8 +326,8 @@ def train_isolation_forest(behaviour_rows, args) -> tuple:
         "benign_outlier_rate": float((model.predict(scaler.transform(benign)) == -1).mean()),
         "attack_outlier_rate": float((model.predict(scaler.transform(attacks)) == -1).mean())
         if len(attacks) else 0.0,
-        "n_benign": int(len(benign)),
-        "n_attack": int(len(attacks)),
+        "n_benign": len(benign),
+        "n_attack": len(attacks),
     }
     return {"model": model, "scaler": scaler}, metrics
 

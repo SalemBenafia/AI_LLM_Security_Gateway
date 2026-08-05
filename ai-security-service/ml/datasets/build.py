@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.core.taxonomy import ATTACK_LABELS, Attack
+from app.core.taxonomy import ATTACK_LABELS
 from ml.datasets.schema import ConversationRecord, SecurityRecord, SourceResult
 from ml.datasets.sources import ALL_SOURCES
 from ml.datasets.synthetic import generate_conversations, generate_single_prompts
@@ -205,7 +205,7 @@ def split_conversations(convos: list[ConversationRecord]) -> list[ConversationRe
 # --------------------------------------------------------------------------- #
 # persistence
 # --------------------------------------------------------------------------- #
-from ml.datasets.jsonl_io import write_jsonl  # noqa: E402  (safe JSONL writer)
+from ml.datasets.jsonl_io import write_jsonl
 
 
 def upload_to_minio(local_dir: Path, version: str) -> dict:

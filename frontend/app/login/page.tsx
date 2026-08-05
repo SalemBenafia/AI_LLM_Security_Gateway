@@ -1,14 +1,14 @@
 "use client";
 
+import { Button, Card, Input, Label, Spinner } from "@/components/ui/primitives";
+import { type LoginInput, apiError, auth, loginSchema } from "@/lib/api";
+import { useAuth } from "@/store/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import { Button, Card, Input, Label, Spinner } from "@/components/ui/primitives";
-import { apiError, auth, type LoginInput, loginSchema } from "@/lib/api";
-import { useAuth } from "@/store/auth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -37,9 +37,7 @@ export default function LoginPage() {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <h1 className="text-xl font-semibold tracking-tight">ACME Support</h1>
-          <p className="text-sm text-muted-foreground">
-            Protected by the AI LLM Security Gateway
-          </p>
+          <p className="text-sm text-muted-foreground">Protected by the AI LLM Security Gateway</p>
         </div>
 
         <Card className="p-6">

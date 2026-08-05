@@ -27,7 +27,7 @@ log = logging.getLogger("aisec.models")
 
 
 class ModelManager:
-    _instance: "ModelManager | None" = None
+    _instance: ModelManager | None = None
     _lock = threading.Lock()
 
     def __init__(self) -> None:
@@ -47,7 +47,7 @@ class ModelManager:
 
     # ---------------------------------------------------------------- #
     @classmethod
-    def instance(cls) -> "ModelManager":
+    def instance(cls) -> ModelManager:
         if cls._instance is None:
             with cls._lock:
                 if cls._instance is None:

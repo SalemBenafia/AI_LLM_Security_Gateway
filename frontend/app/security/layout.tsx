@@ -1,18 +1,30 @@
 "use client";
 
-import {
-  Activity, BarChart3, Boxes, BookOpen, Bug, LayoutDashboard, LogOut, MessageSquare,
-  Moon, ShieldAlert, ShieldCheck, Sun, Swords, SlidersHorizontal,
-} from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import * as React from "react";
 import { Button, Spinner } from "@/components/ui/primitives";
 import { useSession } from "@/hooks/useSession";
 import { auth } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/store/auth";
 import { useUi } from "@/store/ui";
+import {
+  Activity,
+  BarChart3,
+  BookOpen,
+  Boxes,
+  Bug,
+  LayoutDashboard,
+  LogOut,
+  MessageSquare,
+  Moon,
+  ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  Swords,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import * as React from "react";
 
 const NAV = [
   { href: "/security", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -92,12 +104,21 @@ export default function SecurityLayout({ children }: { children: React.ReactNode
             {user.role}
           </p>
           <div className="flex gap-1.5">
-            <Button variant="outline" size="sm" className="flex-1" onClick={() => router.push("/chat")}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={() => router.push("/chat")}
+            >
               <MessageSquare className="h-3.5 w-3.5" />
               Chat
             </Button>
             <Button variant="ghost" size="icon" onClick={toggleTheme} title="Toggle theme">
-              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              {theme === "dark" ? (
+                <Sun className="h-3.5 w-3.5" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" />
+              )}
             </Button>
             <Button
               variant="ghost"

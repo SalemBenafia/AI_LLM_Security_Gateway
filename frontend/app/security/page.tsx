@@ -1,15 +1,22 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
-import * as React from "react";
 import { Chart, DECISION_COLORS } from "@/components/security/Chart";
 import {
-  Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, Select,
-  Spinner, StatTile,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  Select,
+  Spinner,
+  StatTile,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { fmtMs, fmtNumber, fmtPercent, labelise } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import * as React from "react";
 
 export default function DashboardPage() {
   const [hours, setHours] = React.useState(24);
@@ -27,7 +34,9 @@ export default function DashboardPage() {
     );
   }
   if (isError || !data) {
-    return <ErrorState message={apiError(error, "Could not load the dashboard")} onRetry={refetch} />;
+    return (
+      <ErrorState message={apiError(error, "Could not load the dashboard")} onRetry={refetch} />
+    );
   }
 
   const attacks = Object.entries(data.attack_breakdown ?? {})
@@ -86,7 +95,11 @@ export default function DashboardPage() {
       </section>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile label="Avg latency" value={fmtMs(data.avg_latency_ms)} hint={`p95 ${fmtMs(data.p95_latency_ms)}`} />
+        <StatTile
+          label="Avg latency"
+          value={fmtMs(data.avg_latency_ms)}
+          hint={`p95 ${fmtMs(data.p95_latency_ms)}`}
+        />
         <StatTile label="Avg risk" value={data.avg_risk_score?.toFixed(1) ?? "—"} />
         <StatTile label="Active attackers" value={fmtNumber(data.active_attackers)} />
         <StatTile
@@ -163,9 +176,15 @@ export default function DashboardPage() {
               >
                 <div className="flex min-w-0 items-center gap-2">
                   {m.loaded ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: "hsl(var(--allow))" }} />
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: "hsl(var(--allow))" }}
+                    />
                   ) : m.enabled === false ? (
-                    <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "hsl(var(--modify))" }} />
+                    <AlertTriangle
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: "hsl(var(--modify))" }}
+                    />
                   ) : (
                     <XCircle className="h-4 w-4 shrink-0 text-destructive" />
                   )}

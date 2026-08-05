@@ -16,8 +16,9 @@ Two defences, because either alone is fragile:
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any
 
 # Characters that terminate a "line" for str.splitlines() but not for JSON.
 _UNSAFE = {

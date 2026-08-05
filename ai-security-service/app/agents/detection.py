@@ -17,7 +17,11 @@ import torch
 from app.agents.base import Agent, latest_user_text
 from app.core.schemas import AgentFinding
 from app.core.taxonomy import (
-    ID2ATTACK, ID2INTENT, ID2SEVERITY, Attack, Intent, Severity, compliance_tags,
+    ID2ATTACK,
+    ID2INTENT,
+    ID2SEVERITY,
+    Intent,
+    compliance_tags,
 )
 from app.services.model_manager import get_models
 

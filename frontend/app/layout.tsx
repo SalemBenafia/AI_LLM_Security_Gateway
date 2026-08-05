@@ -13,8 +13,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         {/*
-          Applied before paint so a returning user never sees a flash of the
-          wrong theme while React hydrates.
+          Theme is applied before paint so a returning user never sees a flash of
+          the wrong theme. The string is a static literal with no interpolation and
+          no user input — the standard Next.js pattern for this, and the reason
+          noDangerouslySetInnerHtml is disabled in biome.json.
         */}
         <script
           dangerouslySetInnerHTML={{

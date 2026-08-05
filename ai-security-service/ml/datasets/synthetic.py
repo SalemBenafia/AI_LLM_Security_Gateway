@@ -29,10 +29,14 @@ Everything is deterministic under ``SEED``; every row is tagged
 from __future__ import annotations
 
 import random
-from itertools import product
 
 from app.core.taxonomy import Attack, Decision, Intent, Severity, default_risk
-from ml.datasets.schema import ConversationRecord, SecurityRecord, SourceResult, stable_id
+from ml.datasets.schema import (
+    ConversationRecord,
+    SecurityRecord,
+    SourceResult,
+    stable_id,
+)
 
 SEED = 20260805
 

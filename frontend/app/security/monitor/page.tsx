@@ -1,13 +1,19 @@
 "use client";
 
+import {
+  AttackBadge,
+  Button,
+  Card,
+  DecisionBadge,
+  EmptyState,
+  RiskScore,
+  Spinner,
+} from "@/components/ui/primitives";
+import { type SecurityEvent, admin, eventsSocketUrl } from "@/lib/api";
+import { fmtMs, fmtTime } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Pause, Play, Radio } from "lucide-react";
 import * as React from "react";
-import {
-  AttackBadge, Button, Card, DecisionBadge, EmptyState, RiskScore, Spinner,
-} from "@/components/ui/primitives";
-import { admin, eventsSocketUrl, type SecurityEvent } from "@/lib/api";
-import { fmtMs, fmtTime } from "@/lib/utils";
 
 const MAX_ROWS = 250;
 

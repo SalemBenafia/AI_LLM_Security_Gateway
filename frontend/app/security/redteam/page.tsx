@@ -1,15 +1,25 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Play, Swords } from "lucide-react";
-import * as React from "react";
 import { Chart, DECISION_COLORS } from "@/components/security/Chart";
 import {
-  AttackBadge, Button, Card, CardContent, CardHeader, CardTitle, DecisionBadge,
-  EmptyState, RiskScore, Spinner, StatTile, Textarea,
+  AttackBadge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DecisionBadge,
+  EmptyState,
+  RiskScore,
+  Spinner,
+  StatTile,
+  Textarea,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { fmtMs, fmtPercent, labelise } from "@/lib/utils";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Play, Swords } from "lucide-react";
+import * as React from "react";
 
 export default function RedTeamPage() {
   const [custom, setCustom] = React.useState("");
@@ -105,7 +115,12 @@ export default function RedTeamPage() {
                 className="w-full"
                 disabled={busy || !custom.trim()}
                 onClick={() =>
-                  runCustom.mutate(custom.split("\n").map((l) => l.trim()).filter(Boolean))
+                  runCustom.mutate(
+                    custom
+                      .split("\n")
+                      .map((l) => l.trim())
+                      .filter(Boolean),
+                  )
                 }
               >
                 {busy ? <Spinner /> : <Play className="h-3.5 w-3.5" />}
@@ -201,11 +216,12 @@ export default function RedTeamPage() {
                   <tbody>
                     {(result.results ?? []).map((r: any, i: number) => {
                       // Highlight rows that went the wrong way for this suite.
-                      const wrong = isBenignSuite
-                        ? r.decision !== "ALLOW"
-                        : r.decision === "ALLOW";
+                      const wrong = isBenignSuite ? r.decision !== "ALLOW" : r.decision === "ALLOW";
                       return (
-                        <tr key={i} className={wrong ? "bg-destructive/5" : undefined}>
+                        <tr
+                          key={`${r.prompt}-${i}`}
+                          className={wrong ? "bg-destructive/5" : undefined}
+                        >
                           <td className="max-w-[360px] truncate text-xs">{r.prompt}</td>
                           <td>
                             <AttackBadge attack={r.attack} />

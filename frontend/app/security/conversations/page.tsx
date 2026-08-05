@@ -1,14 +1,23 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import * as React from "react";
 import {
-  AttackBadge, Button, Card, CardContent, CardHeader, CardTitle, DecisionBadge,
-  EmptyState, ErrorState, RiskScore, Spinner,
+  AttackBadge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DecisionBadge,
+  EmptyState,
+  ErrorState,
+  RiskScore,
+  Spinner,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { cn, fmtDateTime, fmtMs } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import * as React from "react";
 
 export default function ConversationAnalysisPage() {
   const [selected, setSelected] = React.useState<string | null>(null);

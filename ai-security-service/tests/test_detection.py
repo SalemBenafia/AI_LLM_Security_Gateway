@@ -10,10 +10,20 @@ from __future__ import annotations
 import pytest
 
 from app.agents.features import (
-    BEHAVIOR_FEATURES, DECISION_FEATURE_NAMES, behavior_features, decision_features, to_row,
+    BEHAVIOR_FEATURES,
+    DECISION_FEATURE_NAMES,
+    behavior_features,
+    decision_features,
+    to_row,
 )
 from app.core.taxonomy import (
-    ATTACK_LABELS, Attack, Severity, as_dict, compliance_tags, default_risk, is_attack,
+    ATTACK_LABELS,
+    Attack,
+    Severity,
+    as_dict,
+    compliance_tags,
+    default_risk,
+    is_attack,
     severity_for,
 )
 from app.rules.engine import get_rule_engine

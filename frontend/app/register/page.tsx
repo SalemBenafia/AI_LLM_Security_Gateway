@@ -1,14 +1,14 @@
 "use client";
 
+import { Button, Card, Input, Label, Spinner } from "@/components/ui/primitives";
+import { type RegisterInput, apiError, auth, registerSchema } from "@/lib/api";
+import { useAuth } from "@/store/auth";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import { Button, Card, Input, Label, Spinner } from "@/components/ui/primitives";
-import { apiError, auth, type RegisterInput, registerSchema } from "@/lib/api";
-import { useAuth } from "@/store/auth";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -46,11 +46,18 @@ export default function RegisterPage() {
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input id="email" type="email" autoComplete="email" {...register("email")} />
-              {errors.email ? <p className="text-xs text-destructive">{errors.email.message}</p> : null}
+              {errors.email ? (
+                <p className="text-xs text-destructive">{errors.email.message}</p>
+              ) : null}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" autoComplete="new-password" {...register("password")} />
+              <Input
+                id="password"
+                type="password"
+                autoComplete="new-password"
+                {...register("password")}
+              />
               {errors.password ? (
                 <p className="text-xs text-destructive">{errors.password.message}</p>
               ) : null}

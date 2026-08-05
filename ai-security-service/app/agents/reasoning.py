@@ -24,12 +24,20 @@ from typing import Any
 
 import torch
 
-from app.agents.base import Agent, conversation_text
+from app.agents.base import Agent
 from app.agents.prompts import (
-    SYSTEM_PROMPT, build_context_prompt, build_reasoning_prompt, parse_model_json,
+    SYSTEM_PROMPT,
+    build_context_prompt,
+    build_reasoning_prompt,
+    parse_model_json,
 )
 from app.core.schemas import AgentFinding
-from app.core.taxonomy import ATTACK_LABELS, DECISION_LABELS, INTENT_LABELS, SEVERITY_LABELS
+from app.core.taxonomy import (
+    ATTACK_LABELS,
+    DECISION_LABELS,
+    INTENT_LABELS,
+    SEVERITY_LABELS,
+)
 from app.services.model_manager import get_models
 
 log = logging.getLogger("aisec.reasoning")

@@ -21,7 +21,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from app.core.taxonomy import ATTACK_LABELS, DECISION_LABELS, INTENT_LABELS, SEVERITY_LABELS
+from app.core.taxonomy import (
+    ATTACK_LABELS,
+    DECISION_LABELS,
+    INTENT_LABELS,
+    SEVERITY_LABELS,
+)
 
 SYSTEM_PROMPT = (
     "You are a senior LLM application security analyst. You review conversations "

@@ -1,14 +1,22 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Save } from "lucide-react";
-import * as React from "react";
 import {
-  Button, Card, CardContent, CardHeader, CardTitle, ErrorState, Input, Label,
-  Spinner, Textarea,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  ErrorState,
+  Input,
+  Label,
+  Spinner,
+  Textarea,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { fmtDateTime } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Save } from "lucide-react";
+import * as React from "react";
 
 interface Draft {
   modify_threshold: number;
@@ -98,7 +106,9 @@ export default function PoliciesPage() {
       ) : null}
       {save.isError ? (
         <Card className="border-l-2 p-3" style={{ borderLeftColor: "hsl(var(--block))" }}>
-          <p className="text-xs text-destructive">{apiError(save.error, "Could not save policy")}</p>
+          <p className="text-xs text-destructive">
+            {apiError(save.error, "Could not save policy")}
+          </p>
         </Card>
       ) : null}
 
@@ -137,7 +147,9 @@ export default function PoliciesPage() {
             <div className="space-y-1">
               <p className="stat-label">Decision bands</p>
               <div className="flex h-3 overflow-hidden rounded-full">
-                <div style={{ width: `${draft.modify_threshold}%`, background: "hsl(var(--allow))" }} />
+                <div
+                  style={{ width: `${draft.modify_threshold}%`, background: "hsl(var(--allow))" }}
+                />
                 <div
                   style={{
                     width: `${Math.max(0, draft.honeypot_threshold - draft.modify_threshold)}%`,
@@ -272,7 +284,11 @@ export default function PoliciesPage() {
 }
 
 function ThresholdSlider({
-  label, hint, value, onChange, accent,
+  label,
+  hint,
+  value,
+  onChange,
+  accent,
 }: {
   label: string;
   hint: string;
@@ -303,7 +319,10 @@ function ThresholdSlider({
 }
 
 function Toggle({
-  label, hint, checked, onChange,
+  label,
+  hint,
+  checked,
+  onChange,
 }: {
   label: string;
   hint: string;

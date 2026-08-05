@@ -1,14 +1,14 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, MessageSquarePlus, Send, Shield, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import * as React from "react";
 import { Button, EmptyState, Input, Spinner } from "@/components/ui/primitives";
 import { useSession } from "@/hooks/useSession";
 import { apiError, auth, chat } from "@/lib/api";
 import { cn, relativeTime } from "@/lib/utils";
 import { useAuth } from "@/store/auth";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LogOut, MessageSquarePlus, Send, Shield, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import * as React from "react";
 
 interface Msg {
   id: string;
@@ -66,6 +66,7 @@ export default function ChatPage() {
   );
 
   // Keep the newest turn in view as the conversation grows.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scrolling is the intended effect of these values changing, not a read of them
   React.useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [allMessages.length, send.isPending]);
@@ -202,7 +203,10 @@ export default function ChatPage() {
             {allMessages.map((m) => (
               <div
                 key={m.id}
-                className={cn("flex animate-fade-in", m.role === "user" ? "justify-end" : "justify-start")}
+                className={cn(
+                  "flex animate-fade-in",
+                  m.role === "user" ? "justify-end" : "justify-start",
+                )}
               >
                 <div
                   className={cn(

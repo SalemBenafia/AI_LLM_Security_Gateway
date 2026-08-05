@@ -1,18 +1,30 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import * as React from "react";
 import {
-  AttackBadge, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState,
-  Select, Spinner, StatTile,
+  AttackBadge,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  Select,
+  Spinner,
+  StatTile,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { fmtNumber, labelise } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
 
 export default function KnowledgeBasePage() {
   const [attack, setAttack] = React.useState("");
 
-  const taxonomy = useQuery({ queryKey: ["taxonomy"], queryFn: admin.taxonomy, staleTime: 600_000 });
+  const taxonomy = useQuery({
+    queryKey: ["taxonomy"],
+    queryFn: admin.taxonomy,
+    staleTime: 600_000,
+  });
   const entries = useQuery({
     queryKey: ["knowledge", attack],
     queryFn: () => admin.knowledge(attack || undefined),
@@ -58,7 +70,11 @@ export default function KnowledgeBasePage() {
         <StatTile
           label="Graph nodes"
           value={fmtNumber(graph.data?.nodes?.length ?? 0)}
-          hint={graph.data?.ok === false ? "Neo4j unavailable" : `${graph.data?.edges?.length ?? 0} relations`}
+          hint={
+            graph.data?.ok === false
+              ? "Neo4j unavailable"
+              : `${graph.data?.edges?.length ?? 0} relations`
+          }
         />
       </section>
 
@@ -78,7 +94,9 @@ export default function KnowledgeBasePage() {
                     base risk {a.base_risk}
                   </span>
                 </div>
-                <p className="mb-2 text-xs leading-relaxed text-muted-foreground">{a.description}</p>
+                <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
+                  {a.description}
+                </p>
                 <div className="flex flex-wrap gap-1">
                   {[...(a.owasp ?? []), ...(a.mitre_atlas ?? [])].map((ref: string) => (
                     <span key={ref} className="badge bg-muted text-muted-foreground ring-border">
@@ -103,7 +121,10 @@ export default function KnowledgeBasePage() {
           ) : entries.isError ? (
             <ErrorState message={apiError(entries.error)} onRetry={entries.refetch} />
           ) : items.length === 0 ? (
-            <EmptyState title="No entries" hint="Run scripts/seed.py to populate the knowledge base." />
+            <EmptyState
+              title="No entries"
+              hint="Run scripts/seed.py to populate the knowledge base."
+            />
           ) : (
             <table className="data">
               <thead>
@@ -126,11 +147,16 @@ export default function KnowledgeBasePage() {
                     <td className="max-w-[380px] text-xs">{e.description}</td>
                     <td>
                       <div className="flex flex-wrap gap-1">
-                        {[...(e.owasp ?? []), ...(e.mitre_atlas ?? [])].slice(0, 3).map((r: string) => (
-                          <span key={r} className="badge bg-muted text-muted-foreground ring-border">
-                            {r}
-                          </span>
-                        ))}
+                        {[...(e.owasp ?? []), ...(e.mitre_atlas ?? [])]
+                          .slice(0, 3)
+                          .map((r: string) => (
+                            <span
+                              key={r}
+                              className="badge bg-muted text-muted-foreground ring-border"
+                            >
+                              {r}
+                            </span>
+                          ))}
                       </div>
                     </td>
                     <td className="text-xs text-muted-foreground">{labelise(e.source)}</td>
@@ -184,9 +210,9 @@ function GraphSummary({ nodes, edges }: { nodes: any[]; edges: any[] }) {
   const coverage = React.useMemo(() => {
     const map: Record<string, string[]> = {};
     for (const e of edges) {
-      if (e.type === "MITIGATED_BY") {
-        (map[e.source] ??= []).push(e.target);
-      }
+      if (e.type !== "MITIGATED_BY") continue;
+      if (!map[e.source]) map[e.source] = [];
+      map[e.source].push(e.target);
     }
     return map;
   }, [edges]);

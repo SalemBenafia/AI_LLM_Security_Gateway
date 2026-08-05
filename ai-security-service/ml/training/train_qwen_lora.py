@@ -32,7 +32,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.agents.prompts import SYSTEM_PROMPT, build_context_prompt, build_reasoning_prompt
+from app.agents.prompts import (
+    SYSTEM_PROMPT,
+    build_context_prompt,
+    build_reasoning_prompt,
+)
 from app.core.config import settings
 from ml.datasets.jsonl_io import read_jsonl
 from ml.registry.store import log_to_mlflow, upload_dir_to_minio

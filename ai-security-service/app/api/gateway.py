@@ -21,14 +21,18 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from app.core.config import settings
 from app.core.schemas import (
-    AnalyzeRequest, AnalyzeResponse, ChatChoice, ChatCompletionRequest,
-    ChatCompletionResponse, ChatMessage, SecurityVerdict,
+    AnalyzeRequest,
+    AnalyzeResponse,
+    ChatChoice,
+    ChatCompletionRequest,
+    ChatCompletionResponse,
+    ChatMessage,
+    SecurityVerdict,
 )
 from app.core.taxonomy import Decision
 from app.graph.orchestrator import get_orchestrator
@@ -191,7 +195,7 @@ async def chat_completions(
         )
         content = upstream["choices"][0]["message"].get("content") or ""
         usage = upstream.get("usage", {})
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.error("upstream LLM call failed: %s", exc)
         raise HTTPException(status_code=502, detail=f"upstream model error: {exc}") from exc
 

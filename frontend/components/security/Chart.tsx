@@ -1,9 +1,9 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import * as React from "react";
 import { Spinner } from "@/components/ui/primitives";
 import { useUi } from "@/store/ui";
+import dynamic from "next/dynamic";
+import * as React from "react";
 
 // Plotly is ~3 MB and touches `window` at import time, so it must be client-only
 // and lazily loaded — otherwise it blocks first paint on every security page.
@@ -22,8 +22,14 @@ const Plot = dynamic(() => import("react-plotly.js"), {
  * viewers with colour-vision deficiency.
  */
 export const SERIES_COLORS = [
-  "#3b82f6", "#ef4444", "#f59e0b", "#a855f7",
-  "#10b981", "#ec4899", "#06b6d4", "#84cc16",
+  "#3b82f6",
+  "#ef4444",
+  "#f59e0b",
+  "#a855f7",
+  "#10b981",
+  "#ec4899",
+  "#06b6d4",
+  "#84cc16",
 ];
 
 export const DECISION_COLORS: Record<string, string> = {

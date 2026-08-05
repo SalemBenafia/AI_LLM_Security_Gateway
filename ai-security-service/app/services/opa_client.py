@@ -14,7 +14,6 @@ cannot silently diverge.
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 import httpx
 
@@ -110,9 +109,7 @@ class OPAClient:
             decision = "HONEYPOT"
         elif effective >= thresholds["block"] and not honeypot_override:
             decision = "BLOCK"
-        elif effective >= thresholds["modify"]:
-            decision = "MODIFY"
-        elif payload.get("pii_findings"):
+        elif effective >= thresholds["modify"] or payload.get("pii_findings"):
             decision = "MODIFY"
         else:
             decision = "ALLOW"

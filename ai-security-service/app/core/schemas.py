@@ -72,7 +72,7 @@ class ChatCompletionResponse(BaseModel):
     # them turns a perfectly good upstream response into a 502.
     usage: dict[str, Any] = Field(default_factory=dict)
     # gateway extension: the security verdict that produced this response
-    security: "SecurityVerdict | None" = None
+    security: SecurityVerdict | None = None
 
 
 # --------------------------------------------------------------------------- #

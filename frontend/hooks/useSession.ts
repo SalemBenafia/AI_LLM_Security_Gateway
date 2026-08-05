@@ -1,9 +1,9 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
 import { auth } from "@/lib/api";
 import { useAuth } from "@/store/auth";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 /** Resolves the current session once and mirrors it into the Zustand store. */
 export function useSession() {

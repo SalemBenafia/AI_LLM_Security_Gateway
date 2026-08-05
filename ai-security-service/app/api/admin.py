@@ -16,17 +16,31 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    Body,
+    HTTPException,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from sqlalchemy import case, func, select
 
 from app.core.db import (
-    HoneypotSession, KnowledgeEntry, ModelVersionRecord, SecurityEvent, SessionLocal,
-    UserRiskProfile, ValidationItem,
+    HoneypotSession,
+    KnowledgeEntry,
+    ModelVersionRecord,
+    SecurityEvent,
+    SessionLocal,
+    UserRiskProfile,
+    ValidationItem,
 )
-from app.core.taxonomy import ATTACK_LABELS, DECISION_LABELS, as_dict
+from app.core.taxonomy import DECISION_LABELS, as_dict
 from app.services.events import get_broadcaster, get_recorder
 from app.services.honeypot_store import (
-    export_approved_to_dataset, list_honeypot_sessions, list_validation_queue,
+    export_approved_to_dataset,
+    list_honeypot_sessions,
+    list_validation_queue,
     review_validation_item,
 )
 from app.services.model_manager import get_models
@@ -291,12 +305,20 @@ def analytics(hours: int = Query(24 * 7, ge=1)) -> dict[str, Any]:
             ).where(SecurityEvent.created_at >= since).where(SecurityEvent.analyst_label.isnot(None))
         ).one()
 
-        tool_targets = session.execute(
-            select(SecurityEvent.attack, func.count(SecurityEvent.id))
+        # Most-targeted tools: read from the recorded violations rather than a
+        # JSONB aggregate, which keeps this portable across backends and avoids
+        # a second scan of the events table.
+        tool_rows = session.execute(
+            select(SecurityEvent.tool_violations)
             .where(SecurityEvent.created_at >= since)
-            .where(func.jsonb_array_length(func.cast(SecurityEvent.tool_violations, __import__("sqlalchemy").dialects.postgresql.JSONB)) > 0)
-            .group_by(SecurityEvent.attack)
-        ).all() if False else []  # tool detail comes from the findings payload below
+            .where(SecurityEvent.tool_violations != [])
+        ).scalars().all()
+        tool_counts: dict[str, int] = {}
+        for violations in tool_rows:
+            for violation in violations or []:
+                name = violation.get("tool")
+                if name:
+                    tool_counts[name] = tool_counts.get(name, 0) + 1
 
         latency = session.execute(
             select(
@@ -336,6 +358,10 @@ def analytics(hours: int = Query(24 * 7, ge=1)) -> dict[str, Any]:
             for a, c, r, lat in by_attack
         ],
         "by_severity": {s: c for s, c in by_severity},
+        "most_targeted_tools": [
+            {"tool": name, "denied": count}
+            for name, count in sorted(tool_counts.items(), key=lambda kv: -kv[1])[:10]
+        ],
         "false_positive_rate": round(fp / reviewed, 4) if reviewed else None,
         "reviewed_events": reviewed,
         "false_positives": fp,

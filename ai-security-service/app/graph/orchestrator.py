@@ -40,7 +40,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agents.behavior import BehaviorAnalysisAgent
 from app.agents.decision import RiskDecisionAgent
-from app.agents.detection import DetectionAgent, IntentAgent, _run_modernbert
+from app.agents.detection import DetectionAgent, IntentAgent
 from app.agents.memory import MemoryAgent
 from app.agents.reasoning import ContextAnalysisAgent, ThreatReasoningAgent
 from app.agents.sensitive import SensitiveInformationAgent

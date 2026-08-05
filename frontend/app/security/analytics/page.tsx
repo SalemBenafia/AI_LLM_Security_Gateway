@@ -1,14 +1,22 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import * as React from "react";
 import { Chart, DECISION_COLORS, SERIES_COLORS } from "@/components/security/Chart";
 import {
-  Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState, RiskScore,
-  Select, Spinner, StatTile,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  RiskScore,
+  Select,
+  Spinner,
+  StatTile,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { fmtMs, fmtNumber, fmtPercent, labelise } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
 
 export default function AnalyticsPage() {
   const [hours, setHours] = React.useState(168);
@@ -56,9 +64,7 @@ export default function AnalyticsPage() {
           // Null rather than 0 when nothing has been reviewed — reporting 0%
           // from an empty sample would be a lie the dashboard tells itself.
           value={
-            data.false_positive_rate === null
-              ? "no data"
-              : fmtPercent(data.false_positive_rate)
+            data.false_positive_rate === null ? "no data" : fmtPercent(data.false_positive_rate)
           }
           hint={`${fmtNumber(data.reviewed_events)} reviewed by analysts`}
         />
@@ -160,8 +166,13 @@ export default function AnalyticsPage() {
                     y: bySeverity.map(([, n]) => n as number),
                     marker: {
                       color: bySeverity.map(([s]) =>
-                        s === "CRITICAL" ? "#dc2626" : s === "HIGH" ? "#ef4444" :
-                        s === "MEDIUM" ? "#f59e0b" : "#64748b",
+                        s === "CRITICAL"
+                          ? "#dc2626"
+                          : s === "HIGH"
+                            ? "#ef4444"
+                            : s === "MEDIUM"
+                              ? "#f59e0b"
+                              : "#64748b",
                       ),
                     },
                     hovertemplate: "%{x}: %{y}<extra></extra>",

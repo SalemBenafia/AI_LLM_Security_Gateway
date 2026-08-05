@@ -109,3 +109,24 @@ All four are registered in MLflow and their artifacts stored in MinIO.
 ## License
 
 Released for academic and research use. See [`LICENSE`](LICENSE).
+
+---
+
+## Verified results
+
+Measured on the reference hardware (one RTX 3090). Full detail and methodology in
+[`docs/EVALUATION.md`](docs/EVALUATION.md); reproduce with `scripts/benchmark.py`.
+
+| | |
+|---|---|
+| Detection rate (84 held-out prompts) | **87.5%** |
+| False-positive rate (benign suite) | **5.0%** |
+| ModernBERT attack F1 (macro, 10-class) | **0.937** |
+| XGBoost risk accuracy | **0.989** (detector-alone baseline 0.936) |
+| Rule fast-path latency | **~130 ms** |
+| Full-pipeline latency | p50 1.84 s · p95 2.32 s |
+| Tests | 93 passing |
+
+The evaluation also documents what does **not** work well — notably the reasoning
+agent's poor out-of-distribution specificity, and the architectural gate that
+prevents it from acting on that weakness alone.

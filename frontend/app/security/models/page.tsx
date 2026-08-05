@@ -1,14 +1,21 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, RefreshCw, Upload, XCircle } from "lucide-react";
-import * as React from "react";
 import {
-  Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorState,
-  Spinner, StatTile,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  Spinner,
+  StatTile,
 } from "@/components/ui/primitives";
 import { admin, apiError } from "@/lib/api";
 import { fmtDateTime, labelise } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, RefreshCw, Upload, XCircle } from "lucide-react";
+import * as React from "react";
 
 export default function ModelsPage() {
   const queryClient = useQueryClient();
@@ -49,7 +56,12 @@ export default function ModelsPage() {
             MLflow registry with MinIO artifacts — promote a version, then reload the gateway
           </p>
         </div>
-        <Button variant="outline" size="sm" disabled={reload.isPending} onClick={() => reload.mutate()}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={reload.isPending}
+          onClick={() => reload.mutate()}
+        >
           {reload.isPending ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}
           Reload gateway models
         </Button>
@@ -76,7 +88,9 @@ export default function ModelsPage() {
                   {model.error}
                 </span>
               ) : model.load_seconds ? (
-                <span className="text-[11px] text-muted-foreground">{model.load_seconds}s load</span>
+                <span className="text-[11px] text-muted-foreground">
+                  {model.load_seconds}s load
+                </span>
               ) : null}
             </div>
           );
@@ -134,7 +148,13 @@ export default function ModelsPage() {
                           <td className="mono text-[11px] text-muted-foreground">
                             {Object.entries(v.metrics ?? {})
                               .filter(([k]) =>
-                                ["attack_f1_macro", "f1", "roc_auc", "accuracy", "separation"].includes(k),
+                                [
+                                  "attack_f1_macro",
+                                  "f1",
+                                  "roc_auc",
+                                  "accuracy",
+                                  "separation",
+                                ].includes(k),
                               )
                               .map(([k, val]) => `${k}=${Number(val).toFixed(3)}`)
                               .join("  ") || "—"}
@@ -146,7 +166,9 @@ export default function ModelsPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={promote.isPending || (v.aliases ?? []).includes("production")}
+                              disabled={
+                                promote.isPending || (v.aliases ?? []).includes("production")
+                              }
                               onClick={() =>
                                 promote.mutate({
                                   name: model.name,
@@ -169,7 +191,9 @@ export default function ModelsPage() {
           )}
 
           {promote.isError ? (
-            <p className="text-xs text-destructive">{apiError(promote.error, "Promotion failed")}</p>
+            <p className="text-xs text-destructive">
+              {apiError(promote.error, "Promotion failed")}
+            </p>
           ) : null}
         </CardContent>
       </Card>

@@ -1,8 +1,8 @@
 "use client";
 
-import { cva, type VariantProps } from "class-variance-authority";
-import * as React from "react";
 import { cn, labelise } from "@/lib/utils";
+import { type VariantProps, cva } from "class-variance-authority";
+import * as React from "react";
 
 // --------------------------------------------------------------------------
 // Button
@@ -43,18 +43,19 @@ Button.displayName = "Button";
 // --------------------------------------------------------------------------
 // Input / Textarea / Label
 // --------------------------------------------------------------------------
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => (
-    <input
-      ref={ref}
-      className={cn(
-        "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
+export const Input = React.forwardRef<
+  HTMLInputElement,
+  React.InputHTMLAttributes<HTMLInputElement>
+>(({ className, ...props }, ref) => (
+  <input
+    ref={ref}
+    className={cn(
+      "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+      className,
+    )}
+    {...props}
+  />
+));
 Input.displayName = "Input";
 
 export const Textarea = React.forwardRef<
@@ -76,10 +77,7 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
   return <label className={cn("text-sm font-medium leading-none", className)} {...props} />;
 }
 
-export function Select({
-  className,
-  ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       className={cn(
@@ -106,7 +104,10 @@ export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHead
   return <h3 className={cn("text-sm font-semibold tracking-tight", className)} {...props} />;
 }
 
-export function CardDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
+export function CardDescription({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLParagraphElement>) {
   return <p className={cn("text-xs text-muted-foreground", className)} {...props} />;
 }
 
@@ -150,8 +151,7 @@ export function AttackBadge({ attack }: { attack: string }) {
 
 /** Risk score with a proportional bar — a number and its magnitude at a glance. */
 export function RiskScore({ score }: { score: number }) {
-  const band =
-    score >= 80 ? "block" : score >= 65 ? "honeypot" : score >= 40 ? "modify" : "allow";
+  const band = score >= 80 ? "block" : score >= 65 ? "honeypot" : score >= 40 ? "modify" : "allow";
   return (
     <div className="flex items-center gap-2 min-w-[92px]">
       <div className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
@@ -220,10 +220,7 @@ export function StatTile({
   return (
     <div className="stat-tile">
       <span className="stat-label">{label}</span>
-      <span
-        className="stat-value"
-        style={accent ? { color: `hsl(var(--${accent}))` } : undefined}
-      >
+      <span className="stat-value" style={accent ? { color: `hsl(var(--${accent}))` } : undefined}>
         {value}
       </span>
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}

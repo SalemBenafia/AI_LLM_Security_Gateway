@@ -1,22 +1,41 @@
 "use client";
 
+import {
+  AttackBadge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DecisionBadge,
+  EmptyState,
+  ErrorState,
+  RiskScore,
+  Select,
+  SeverityBadge,
+  Spinner,
+} from "@/components/ui/primitives";
+import { type SecurityEvent, admin, apiError } from "@/lib/api";
+import { cn, fmtDateTime, fmtMs, labelise } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import * as React from "react";
-import {
-  AttackBadge, Button, Card, CardContent, CardHeader, CardTitle, DecisionBadge,
-  EmptyState, ErrorState, RiskScore, Select, SeverityBadge, Spinner,
-} from "@/components/ui/primitives";
-import { admin, apiError, type SecurityEvent } from "@/lib/api";
-import { cn, fmtDateTime, fmtMs, labelise } from "@/lib/utils";
 
 export default function AttackExplorerPage() {
   const [filters, setFilters] = React.useState({
-    attack: "", decision: "", severity: "", unknown_only: false, hours: 168,
+    attack: "",
+    decision: "",
+    severity: "",
+    unknown_only: false,
+    hours: 168,
   });
   const [selected, setSelected] = React.useState<string | null>(null);
 
-  const taxonomy = useQuery({ queryKey: ["taxonomy"], queryFn: admin.taxonomy, staleTime: 600_000 });
+  const taxonomy = useQuery({
+    queryKey: ["taxonomy"],
+    queryFn: admin.taxonomy,
+    staleTime: 600_000,
+  });
   const events = useQuery({
     queryKey: ["attack-events", filters],
     queryFn: () =>

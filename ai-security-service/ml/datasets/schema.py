@@ -16,7 +16,7 @@ auditable later: analyst-approved rows are just another ``source``.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 LabelSource = Literal["source_prior", "rule_engine", "synthetic", "human_validated", "honeypot"]

@@ -22,11 +22,12 @@ agent or straight to a decision.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import torch
-import torch.nn as nn
+from torch import nn
 from transformers import AutoConfig, AutoModel
 from transformers.modeling_outputs import ModelOutput
-from dataclasses import dataclass
 
 
 @dataclass

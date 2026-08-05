@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import sys
 import time
@@ -32,8 +31,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.core.config import settings
 from app.core.taxonomy import (
-    ATTACK2ID, ATTACK_LABELS, ID2ATTACK, INTENT2ID, INTENT_LABELS,
-    NUM_ATTACK, NUM_INTENT, NUM_SEVERITY, SEVERITY2ID, SEVERITY_LABELS,
+    ATTACK2ID,
+    ATTACK_LABELS,
+    INTENT2ID,
+    INTENT_LABELS,
+    NUM_ATTACK,
+    NUM_INTENT,
+    NUM_SEVERITY,
+    SEVERITY2ID,
+    SEVERITY_LABELS,
 )
 from ml.datasets.jsonl_io import read_jsonl
 from ml.registry.store import log_to_mlflow, upload_dir_to_minio
