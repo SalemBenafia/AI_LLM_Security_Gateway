@@ -472,15 +472,42 @@ on that weakness alone.
 
 ## Models
 
-| Model | Role | Artifact |
-|---|---|---|
-| ModernBERT (multi-task) | attack + intent + severity + confidence | `models/modernbert-security/` |
-| Qwen2.5-1.5B + LoRA | conversation reasoning, unknown-attack analysis | `models/security-qwen-lora/` |
-| XGBoost | calibrated risk score → decision | `models/xgboost-risk/` |
-| Isolation Forest | session behavioural anomaly | `models/isolation-forest-behavior/` |
+The trained models are not in this repository. ModernBERT and the Qwen adapter are published on
+Hugging Face, and you add them after cloning.
 
-All four are registered in MLflow with artifacts in MinIO. Promotion is an alias change, so
-rollback is instant.
+| Model | Role | Folder | Get it | Without it |
+|---|---|---|---|---|
+| ModernBERT (multi-task) | attack + intent + severity + confidence | `models/modernbert-security/` | [Hugging Face](https://huggingface.co/Salem85/modernbert-security) | Pattern rules do most of the detection |
+| Qwen2.5-1.5B + LoRA (GPU only) | conversation reasoning, unknown-attack analysis | `models/security-qwen-lora/` | [Hugging Face](https://huggingface.co/Salem85/security-qwen-lora) | Plain Qwen is used instead |
+| XGBoost | calibrated risk score → decision | `models/xgboost-risk/` | Train it | Weighted-sum risk score |
+| Isolation Forest | session behavioural anomaly | `models/isolation-forest-behavior/` | Train it | Behaviour rules only |
+
+### Add the trained models
+
+Start the stack first (see [Quick start](#quick-start)). The downloads run inside the gateway
+container, so nothing extra is needed on your computer.
+
+```bash
+# ModernBERT — works with or without a GPU
+docker compose --env-file .env -f docker/docker-compose.yml exec gateway \
+  hf download Salem85/modernbert-security --local-dir /app/models/modernbert-security
+
+# Qwen adapter — only if you started with `make up-gpu`
+docker compose --env-file .env -f docker/docker-compose.yml exec gateway \
+  hf download Salem85/security-qwen-lora --local-dir /app/models/security-qwen-lora
+
+make restart && make wait   # the gateway only looks for models when it starts
+make health                 # models.modernbert should show "loaded": true
+```
+
+[`GUIDE.md`](GUIDE.md#3-add-the-trained-models) explains how to check each model and what to do if
+one does not load.
+
+ModernBERT is licensed for **non-commercial use** (CC BY-NC 4.0), because part of its training data
+is. The Qwen adapter is Apache 2.0.
+
+When you train the models yourself, all four are registered in MLflow with artifacts in MinIO.
+Promotion is an alias change, so rollback is instant.
 
 ---
 
@@ -492,7 +519,7 @@ backend/               FastAPI — auth, conversations, admin APIs, WebSockets
 ai-security-service/   The product: gateway runtime (app/) + ML pipeline (ml/)
 docker/                docker-compose + Dockerfiles (portable deployment path)
 infrastructure/        Native provisioning, OPA policies, supervisor units
-models/                Trained artifacts (mirrored to MinIO; git-ignored)
+models/                Trained artifacts (downloaded or trained after cloning; git-ignored)
 datasets/              Built datasets (versioned in MinIO; git-ignored)
 docs/                  Architecture, evaluation, training, runbook, report assets
 scripts/               Bootstrap, seeding, training, benchmark, screenshots, report
@@ -510,14 +537,21 @@ cd AI_LLM_Security_Gateway
 
 make env       # .env + runtime folders
 make up        # build and start everything  (make up-gpu on an NVIDIA host)
+
+# download the main detection model, then restart so the gateway loads it
+docker compose --env-file .env -f docker/docker-compose.yml exec gateway \
+  hf download Salem85/modernbert-security --local-dir /app/models/modernbert-security
+make restart && make wait
+
 make seed      # accounts, default policy, knowledge base
 make traffic   # real traffic, so the dashboards have data
 
 # http://localhost:3000  —  admin@aisec.dev / Admin#12345
 ```
 
-No GPU is required to run it; `make train` (GPU, ~1 h) adds the trained models, without which
-the gateway enforces with its rule engine alone.
+No GPU is required to run it. On an NVIDIA host, also
+[add the Qwen adapter](#add-the-trained-models). To train all four models yourself instead of
+downloading them, run `make train` (GPU, ~1 h).
 
 Without Docker, the same stack provisions natively:
 

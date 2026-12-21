@@ -35,9 +35,14 @@ cp .env.example .env
 ## 2. Quick start (everything at once)
 
 ```bash
-make up        # Start all services (postgres, redis, neo4j, minio, gateway, backend, frontend)
+make up        # Start all services. With an NVIDIA GPU, use: make up-gpu
 make seed      # Create accounts, policy, and knowledge base
-make traffic   # Generate demo traffic so dashboards have data
+```
+
+Next, [add the trained models](#3-add-the-trained-models). They are not part of the cloned code. Then generate demo traffic, so the dashboards show real detections:
+
+```bash
+make traffic
 ```
 
 Open your browser:
@@ -52,7 +57,87 @@ Sign in with:
 
 ---
 
-## 3. Step-by-step (if make up fails or you want to debug)
+## 3. Add the trained models
+
+Cloning gives you the code, but not the trained models. Two of them are ready to download from Hugging Face:
+
+| Model | What it does | Needs a GPU? |
+|---|---|---|
+| [ModernBERT](https://huggingface.co/Salem85/modernbert-security) | Detects attacks in each message. This is the most important one. | No |
+| [Qwen adapter](https://huggingface.co/Salem85/security-qwen-lora) | Looks for attacks spread over a whole conversation | Yes, start with `make up-gpu` |
+
+The gateway also runs without them, but it reports `"status": "degraded"` and relies mainly on its pattern rules.
+
+### Download
+
+The stack must be running. The commands run inside the gateway container, so you don't need Python or a Hugging Face account.
+
+```bash
+# ModernBERT (about 610 MB)
+docker compose --env-file .env -f docker/docker-compose.yml exec gateway \
+  hf download Salem85/modernbert-security --local-dir /app/models/modernbert-security
+
+# Qwen adapter (about 90 MB), only if you started with make up-gpu
+docker compose --env-file .env -f docker/docker-compose.yml exec gateway \
+  hf download Salem85/security-qwen-lora --local-dir /app/models/security-qwen-lora
+```
+
+The files are saved in the `models/` folder of your copy of the project. They stay there when you stop or rebuild the containers, so you only download them once.
+
+### Restart and check
+
+The gateway only looks for models when it starts:
+
+```bash
+make restart
+make wait
+make health
+```
+
+The first restart can take a few minutes, because the gateway also downloads the base ModernBERT model (about 600 MB).
+
+**ModernBERT:** in the gateway output, `models.modernbert` should show `"loaded": true`.
+
+**Qwen adapter:** check the log, because `make health` shows `qwen` as loaded even when the adapter is missing:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml logs gateway | grep LoRA
+```
+
+The last line should say `Qwen security LoRA merged from ...`. If it says `Qwen LoRA not found`, download the adapter again and restart.
+
+### Optional: train the risk models
+
+XGBoost (risk score) and Isolation Forest (unusual behaviour) are not on Hugging Face. Without them, the gateway uses a simpler built-in risk score and behaviour rules, so you can skip this step.
+
+To train them, you need an NVIDIA GPU and the ModernBERT model from above. It takes about 15 minutes on an RTX 3090:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml exec gateway \
+  python -m ml.datasets.build --version v1
+docker compose --env-file .env -f docker/docker-compose.yml exec gateway \
+  python -m ml.training.train_risk_models --dataset-version v1
+make restart
+```
+
+`make train` trains all four models instead. It **replaces** the ones you downloaded.
+
+### Without Docker
+
+Download each model to a folder with `hf download` (`pip install huggingface_hub`), then set the full folder paths in `.env`:
+
+```bash
+MODERNBERT_MODEL_PATH=/full/path/to/modernbert-security
+QWEN_LORA_PATH=/full/path/to/security-qwen-lora
+```
+
+### Licences
+
+ModernBERT is for **non-commercial use** (CC BY-NC 4.0), because part of its training data is. The Qwen adapter is Apache 2.0.
+
+---
+
+## 4. Step-by-step (if make up fails or you want to debug)
 
 ### Start the data plane (postgres, redis, neo4j, minio, mlflow, opa)
 
@@ -96,7 +181,7 @@ docker compose -f docker/docker-compose.yml exec backend python /app/scripts/dem
 
 ---
 
-## 4. Access the services
+## 5. Access the services
 
 | Service | URL | Credentials |
 |---------|-----|-------------|
@@ -108,7 +193,7 @@ docker compose -f docker/docker-compose.yml exec backend python /app/scripts/dem
 
 ---
 
-## 5. Common tasks
+## 6. Common tasks
 
 ### View logs
 ```bash
@@ -141,18 +226,20 @@ docker compose -f docker/docker-compose.yml exec gateway pytest -v
 
 ---
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | `Connection refused: localhost:3000` | Frontend not ready | `docker compose logs frontend` — wait 30s |
 | vLLM: *"NVIDIA driver too old"* | CUDA version mismatch | Edit .env: `VLLM_GPU_MEMORY_UTILIZATION=0.2` |
 | `502` from frontend → backend | Backend crashed | `docker compose logs backend` |
+| `make health` shows `"status": "degraded"` | ModernBERT is missing, or PostgreSQL is down | [Add the trained models](#3-add-the-trained-models), then `make restart` |
+| Model downloaded, but still not loaded | The gateway has not restarted since the download | `make restart`, then read `models.modernbert.error` in `make health` |
 | Ports already in use | Services already running | `lsof -i :3000` and stop them |
 
 ---
 
-## 7. What the Makefile does
+## 8. What the Makefile does
 
 | Command | What it does |
 |---------|-------------|
@@ -166,7 +253,7 @@ docker compose -f docker/docker-compose.yml exec gateway pytest -v
 
 ---
 
-## 8. Next steps
+## 9. Next steps
 
 1. **Explore the chatbot** (http://localhost:3000)
    - Sign in as `user@aisec.dev` / `User#12345`
@@ -181,7 +268,7 @@ docker compose -f docker/docker-compose.yml exec gateway pytest -v
    - **Red Team**: run attack suites
 
 3. **Check MinIO** (http://localhost:9001)
-   - Explore `models/` bucket: trained artifacts
+   - Explore `models/` bucket: models you trained yourself (downloaded models are in the `models/` folder instead)
    - Explore `datasets/` bucket: training data
 
 4. **Read the runbook** ([docs/RUNBOOK.md](docs/RUNBOOK.md))
@@ -190,7 +277,7 @@ docker compose -f docker/docker-compose.yml exec gateway pytest -v
 
 ---
 
-## 9. Architecture
+## 10. Architecture
 
 ```
 Frontend (Next.js, 3000)
