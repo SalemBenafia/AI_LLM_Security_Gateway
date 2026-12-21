@@ -174,7 +174,7 @@ Open **one** URL. The frontend proxies `/api/*` to the backend on loopback, so
 the browser only ever talks to a single origin:
 
 ```
-http://77.29.4.22:40404/login?token=$OPEN_BUTTON_TOKEN
+http://<PUBLIC_IP>:<UI_PORT>/login?token=$OPEN_BUTTON_TOKEN
 ```
 
 The `?token=` is needed only on the first visit — Caddy then sets an auth cookie
@@ -183,9 +183,9 @@ with `echo $OPEN_BUTTON_TOKEN`, or take it from the Vast dashboard's Open button
 
 | | URL |
 |---|---|
-| Chat + Security console | `http://77.29.4.22:40404` |
-| Backend Swagger (optional) | `http://77.29.4.22:40412/docs` |
-| MinIO console | `http://77.29.4.22:40419` |
+| Chat + Security console | `<PUBLIC_IP>:<UI_PORT>` |
+| Backend Swagger (optional) | `<PUBLIC_IP>:<API_PORT>` |
+| MinIO console | `<PUBLIC_IP>:<MINIO_PORT>` |
 
 All three sit behind the same auth edge and share one cookie, so the `?token=`
 on the first visit covers every one of them.
@@ -231,7 +231,7 @@ ssh -p $VAST_TCP_PORT_22 \
     -L 9001:127.0.0.1:9001 \
     -L 5000:127.0.0.1:5000 \
     -L 7474:127.0.0.1:7474 \
-    root@77.29.4.22
+    root@<PUBLIC_IP>
 ```
 
 Then open `http://localhost:3000`. This needs `NEXT_PUBLIC_API_URL=http://localhost:8000`
